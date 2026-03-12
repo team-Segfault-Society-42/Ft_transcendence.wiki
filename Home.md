@@ -14,13 +14,14 @@ The goal is to create a multiplayer web application where users can interact and
 ## Instructions
 ### Requirements
 You must have the following installed:
-* Docker & Docker Compose
+
+`Docker & Docker Compose`
 
 Check installation:
-\`\`\`bash
-docker --version
-docker compose version
-\`\`\`
+
+`docker --version`
+`docker compose version`
+
 
 ## Run the project
 ### Basic Utility Commands
