@@ -32,27 +32,51 @@ Check installation:
     docker --version
     docker compose version
 
+### Available Make Commands
+
+To display all available targets:
+
+    make help
+
 ## Run the project
 
-### Basic Utility Commands
+### Stack
 
-| Alias | Description |
+| Command | Description |
 |---|---|
-| `make up` | Builds and starts all containers |
-| `make build` | Builds all containers without starting them |
-| `make down` | Stops all containers |
-| `make clean` | Removes containers and unused build cache |
-| `make fclean` | Removes containers, images, volumes, and build cache |
-| `make nuke` | Full cleanup for a fresh restart |
+| `make up` | Build and run all containers |
+| `make build` | Build all containers |
+| `make down` | Stop all running containers |
+| `make down-v` | Remove volumes and stop running containers |
+| `make no-cache` | Rebuild all containers in no-cache mode |
+| `make re` | Stop, rebuild, and restart the full stack |
+| `make reset` | Stop, remove volumes, full rebuild with no cache, and restart containers |
 
-### Container Specific Commands
+### Utility & Logs
 
-| Alias | Description |
+| Command | Description |
 |---|---|
-| `make db` | Builds and starts only the database container |
-| `make backend` | Builds and starts only the backend container |
-| `make frontend` | Builds and starts only the frontend container |
-| `make proxy` | Builds and starts only the proxy container |
+| `make ps` | Display all running containers |
+| `make ls` | Display all images |
+| `make logs` | Display logs for all containers |
+| `make logs-proxy` | Display logs for the proxy container |
+| `make logs-front` | Display logs for the frontend container |
+| `make logs-back` | Display logs for the backend container |
+| `make logs-db` | Display logs for the database container |
+
+### Clean
+
+| Command | Description |
+|---|---|
+| `make info` | Display Docker system information and build cache details |
+| `make clean` | Remove dangling images, stopped containers, unused networks, and build cache |
+| `make nuke` | Full wipe: stop stack, remove volumes and images |
+
+### Dev Setup
+
+| Command | Description |
+|---|---|
+| `make setup` | Initialize all files needed to run the project using default values |
 
 ## Project Documentation
 
