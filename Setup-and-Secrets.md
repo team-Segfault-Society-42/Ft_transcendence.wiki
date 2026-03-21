@@ -1,12 +1,24 @@
 # Setup and Secrets
 
+## Quick start
+
+The project provides a helper target to initialize the files required to run the stack:
+
+    make setup
+
+This command creates the necessary local configuration files using default values.
+
+## Manual setup
+
+If you prefer to prepare everything manually, follow the steps below.
+
 ## Fresh setup
 
-For a clean start, run:
+For a fully clean restart, run:
 
     make nuke
 
-## Create the secrets files
+## Secrets
 
 Inside the `secrets/` folder, create the following files:
 
@@ -15,7 +27,7 @@ Inside the `secrets/` folder, create the following files:
 
 ### Important rules
 
-- put only the password inside each file
+- each file must contain only the password
 - do not add spaces
 - do not add extra text
 - do not leave empty lines
@@ -30,15 +42,15 @@ File: `secrets/postgres_root_pw.txt`
 
     mypostgresrootpassword
 
-## Create the `.env` file
+## Environment file
 
 Create a `.env` file at the root of the project.
 
 ### Important rules
 
 - do not add spaces around `=`
-- values must stay on one line
-- keep the hostname as `db` in `DATABASE_URL`
+- keep one value per line
+- keep `db` as the hostname in `DATABASE_URL`
 
 ### Example
 
@@ -54,22 +66,34 @@ Create a `.env` file at the root of the project.
 - `POSTGRES_DB`: database name
 - `POSTGRES_USER`: database superuser
 - `BACKEND_USER`: restricted backend user
-- `DATABASE_URL`: connection string used by the backend
+- `DATABASE_URL`: backend connection string to PostgreSQL
 
-## Build and start the project
+## Build and start
 
-You can use the Makefile:
+You can start the stack with:
+
+    make up
+
+If you only want to build images first:
 
     make build
     make up
 
-Or directly with Docker Compose:
+## Useful stack commands
 
-    docker compose up -d --build --force-recreate db backend proxy
+| Command | Description |
+|---|---|
+| `make up` | Build and run all containers |
+| `make build` | Build all containers |
+| `make down` | Stop all running containers |
+| `make down-v` | Remove volumes and stop running containers |
+| `make no-cache` | Rebuild all containers in no-cache mode |
+| `make re` | Stop, rebuild, and restart the full stack |
+| `make reset` | Stop, remove volumes, full rebuild with no cache, and restart containers |
 
 ## Notes
 
 - the backend connects to PostgreSQL through the Docker network
 - the hostname in `DATABASE_URL` must be `db`
-- Prisma client generation is ensured at container startup
-- fresh database initialization uses `prisma db push`
+- Prisma client generation is handled at container startup
+- fresh database initialization currently uses `prisma db push`
