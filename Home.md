@@ -1,7 +1,5 @@
 # ft_transcendence
 
-<video src="https://github.com/user-attachments/assets/02d759d4-f5e8-4a67-a207-f0cd7b3028b1" autoplay loop muted width="100%"></video>
-
 > This project has been created as part of the 42 curriculum by ameechan, nryser, nadhman, mbendidi, and jdecarro.
 
 
