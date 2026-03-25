@@ -41,24 +41,35 @@ To display all available targets:
 
 ## Run the project
 
-### Stack
+### Start Stack
+
+| Command | Description | Scope |
+|---|---|---|
+| `make up` | Build and run all containers | Dev |
+| `make build` | Build all containers | Dev |
+| `make no-cache` | Rebuild all containers in no-cache mode | Dev |
+| `make re` | Stop, rebuild, and restart the full stack | Dev |
+| `make reset` | Stop, remove volumes, full rebuild with no cache, and restart containers | Dev |
+| `make prod` | Build and run all containers | Prod |
+
+### Stop Stack
+| Command | Description | Scope |
+|---|---|---|
+| `make down` | Stop all running containers | Dev & Prod |
+| `make down-v` | Remove volumes and stop running containers | Dev & Prod |
+
+### Utility
 
 | Command | Description |
 |---|---|
-| `make up` | Build and run all containers |
-| `make build` | Build all containers |
-| `make down` | Stop all running containers |
-| `make down-v` | Remove volumes and stop running containers |
-| `make no-cache` | Rebuild all containers in no-cache mode |
-| `make re` | Stop, rebuild, and restart the full stack |
-| `make reset` | Stop, remove volumes, full rebuild with no cache, and restart containers |
-
-### Utility & Logs
-
-| Command | Description |
-|---|---|
+| `make help` | Lists all make targets wit ha description of what they do |
 | `make ps` | Display all running containers |
 | `make ls` | Display all images |
+| `make info` | Display Docker system information and build cache details |
+
+### Logs
+| Command | Description |
+|---|---|
 | `make logs` | Display logs for all containers |
 | `make logs-proxy` | Display logs for the proxy container |
 | `make logs-front` | Display logs for the frontend container |
@@ -66,18 +77,16 @@ To display all available targets:
 | `make logs-db` | Display logs for the database container |
 
 ### Clean
+| Command | Description | Scope |
+|---|---|---|
+| `make clean` | Remove dangling images, stopped containers, unused networks, and build cache | Dev & Prod |
+| `make nuke` | Full wipe: stop stack, remove volumes and images | Dev & Prod |
 
-| Command | Description |
-|---|---|
-| `make info` | Display Docker system information and build cache details |
-| `make clean` | Remove dangling images, stopped containers, unused networks, and build cache |
-| `make nuke` | Full wipe: stop stack, remove volumes and images |
+### Dev Tools
 
-### Dev Setup
-
-| Command | Description |
-|---|---|
-| `make setup` | Initialize all files needed to run the project using default values |
+| Command | Description | Scope |
+|---|---|---|
+| `make setup` | Initialize all files needed to run the project using default values | Dev |
 
 ## Project Documentation
 
