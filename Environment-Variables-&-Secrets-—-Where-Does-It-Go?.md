@@ -1,5 +1,3 @@
-# Environment Variables & Secrets — Where Does It Go?
-
 There are three places a variable or secret can live, and the rule for choosing is simple:
 
 > **Is it sensitive, or only needed in dev?** → dev-only env var or secret file.
