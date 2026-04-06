@@ -155,3 +155,91 @@ sequenceDiagram
     Note over GS: (Optional) remove from active in-memory Map later
 ```
 > **Pro-Tip for the team:** Do NOT put Prisma calls inside `game.logic.ts`. Keep `game.logic.ts` synchronous and pure. The `GameService` should inspect the state returned by the logic, and if it sees `status === 'finished'`, it triggers the database save. This becomes much safer once seat ownership is tied to stable users rather than raw socket ids.
+
+
+---
+
+## 3. Direct Entry Points in the Codebase
+
+This section is here for the practical question: **"Which files and functions should I open first if I want to work on one of these intervention points?"**
+
+---
+
+### 📍 Intervention 1 — Identity Bridge / Reconnection (Moving Authority to User)
+
+**Main files to open:**
+- `backend/src/modules/game/game.gateway.ts`
+- `backend/src/modules/game/game.service.ts`
+- `backend/src/modules/game/game.types.ts`
+
+**Key functions/methods:**
+- `handleJoinGame(...)` & `handlePlayMove(...)` (The entry gates)
+- `joinGame(...)` & `playMove(...)` (The logic owners)
+- `assignPlayerRole(...)` & `getPlayerRole(...)` (Where the role is decided)
+- `processPlayerDisconnection(...)` (Where seat cleanup happens)
+
+**Why start here?**
+This is where the code currently checks `client.id` to see if someone is allowed to play. To bridge this with our Auth system, you'll need to check these files against:
+- `backend/src/auth/jwt-auth.guard.ts`
+- `frontend/src/pages/Game.tsx` (where the socket is initialized)
+
+---
+
+### 📍 Intervention 2 — Game-Type Dispatch (Three Men's Morris Routing)
+
+**Main files to open:**
+- `backend/src/modules/game/game.service.ts` (The orchestrator)
+- `backend/src/modules/game/game.logic.ts` (The rule-book)
+- `backend/src/modules/game/game.types.ts` (The data shapes)
+
+**Key functions/methods:**
+- `playMove(...)` (The best place to add a `switch(gameType)`)
+- `validateToMove(...)` & `applyMove(...)` (To see how rules are isolated)
+- `resetBoardForReplay(...)` (To see how a game state is cleared)
+
+**Why start here?**
+If you want to add Three Men's Morris, you should mirror the structure of `game.logic.ts`. Create a `tmm.logic.ts` and use `GameService` to route the moves to the correct file based on the game type.
+
+---
+
+### 📍 Intervention 3 — Persistence, Match History, and Stats
+
+**Main files to open:**
+- `backend/src/modules/game/game.service.ts`
+- `backend/prisma/schema.prisma`
+- `backend/src/modules/game/game.controller.ts`
+
+**Key functions/methods:**
+- `playMove(...)` (Where we detect the `finished` status)
+- `processPlayerDisconnection(...)` (Where we detect a forfeit)
+- `getFinishedGamesHistory(...)` (The current in-memory history getter)
+
+**Why start here?**
+The `GameService` knows exactly when a game ends. This is where you should trigger the `Prisma.match.create()` call. You can then use `users.service.ts` to increment the `wins`/`losses` already defined in our schema.
+
+---
+
+## Quick Navigation Map (Cheat Sheet)
+
+| Task / Concern | Primary Files | Primary Functions |
+| :--- | :--- | :--- |
+| **Joining & Roles** | `game.gateway.ts`, `game.service.ts` | `handleJoinGame`, `assignPlayerRole` |
+| **Move Validation** | `game.service.ts`, `game.logic.ts` | `playMove`, `validateToMove` |
+| **Game Rules** | `game.logic.ts` | `applyMove`, `checkWinner`, `checkDraw` |
+| **Replay Logic** | `game.gateway.ts`, `game.service.ts` | `requestReplay`, `resetBoardForReplay` |
+| **Disconnects** | `game.gateway.ts`, `game.service.ts` | `handleDisconnect`, `processPlayerDisconnection` |
+| **API / History** | `game.controller.ts`, `game.service.ts` | `getFinishedGameHistory`, `createGame` |
+| **DB / User Stats** | `schema.prisma`, `users.service.ts` | `User` model, `updateUserStats` |
+
+---
+
+## 🚀 Recommended Opening Order for Devs
+
+**If you work on IDENTITY:**
+1. `game.gateway.ts` → 2. `game.service.ts` → 3. `jwt-auth.guard.ts` → 4. `Game.tsx`
+
+**If you work on THREE MEN'S MORRIS:**
+1. `game.service.ts` → 2. `game.logic.ts` → 3. `game.types.ts` → 4. `Game.tsx` (Frontend)
+
+**If you work on DB PERSISTENCE:**
+1. `game.service.ts` → 2. `schema.prisma` → 3. `users.service.ts` → 4. `Profile.tsx`
