@@ -38,6 +38,7 @@
 ---
 
 ## Infrastructure
+- [Infrastructure Overview](Infrastructure-Overview)
 - [Setup & Secrets](Setup-and-Secrets)
 - [Env Variables](Environment-Variables-&-Secrets)
 
