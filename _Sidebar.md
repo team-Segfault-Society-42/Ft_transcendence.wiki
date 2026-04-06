@@ -33,7 +33,7 @@
 ---
 
 ## Frontend
-- [Routing & Connections](Routing-&-Connections)
+
 
 ---
 
@@ -41,6 +41,7 @@
 - [Infrastructure Overview](Infrastructure-Overview)
 - [Setup & Secrets](Setup-and-Secrets)
 - [Env Variables](Environment-Variables-&-Secrets)
+- [Routing & Connections](Routing-&-Connections)
 
 ---
 
