@@ -27,7 +27,11 @@ Instead:
 - the backend assigns a role (`X`, `O`, or `spectator`)
 - the backend validates moves and updates the game state
 - the backend broadcasts the updated state to all connected clients in the same room
-- the frontend only re-renders from the server state
+- both players and spectators re-render from the same server state
+
+This means the current architecture already supports a room containing:
+- 2 active players
+- 0..N spectators connected to the same live game
 
 This design is the foundation for:
 - real-time multiplayer
@@ -209,6 +213,24 @@ That means:
 - authenticated user identity is not yet the real gameplay authority
 
 This is the most important future bridge to document and evolve.
+
+### Current spectator model
+
+The current role assignment logic already supports spectators.
+
+Behavior today:
+- first joining client becomes `X`
+- second joining client becomes `O`
+- any later client becomes `spectator`
+
+A spectator:
+- joins the same Socket.IO room as the players
+- receives live `game_updated` events
+- can watch the board, scores, and end-state updates
+- cannot play moves
+- cannot request replay
+
+So the current backend already includes the foundation for live game spectating, even though the product-level "spectate any game" flow is not finished yet. :contentReference[oaicite:1]{index=1}
 
 ---
 
