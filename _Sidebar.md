@@ -39,7 +39,7 @@
 
 ## Infrastructure
 - [Setup & Secrets](Setup-and-Secrets)
-- [Env Variables](Environment-Variables-&-Secrets-—-Where-Does-It-Go?)
+- [Env Variables](Environment-Variables-&-Secrets)
 
 ---
 
