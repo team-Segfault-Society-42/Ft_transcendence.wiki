@@ -1,15 +1,20 @@
 # ft_transcendence
 
-> This project has been created as part of the 42 curriculum by ameechan, nryser, nadhman, mbendidi, and jdecarro.
-
+> *This project has been created as part of the 42 curriculum by ameechan, nryser, nadhman, mbendidi, and jdecarro.*
 
 ## Description
 
-This project is a web application developed as the final project of the 42 curriculum.
+`ft_transcendence` is a multiplayer web application developed as the final project of the 42 curriculum.
 
-The goal is to create a multiplayer web application where users can interact and play games online.
+The current project direction focuses on:
+- A real-time multiplayer game architecture.
+- Authenticated user flows.
+- A robust frontend/backend/database stack.
+- Extensibility toward additional games, persistence, and matchmaking.
 
-Our project is based on a modern web architecture using a frontend, backend, and database.
+The application is built around a modern web architecture using a reverse proxy to bridge the frontend and backend services.
+
+---
 
 ## Technical Stack
 
@@ -19,80 +24,80 @@ Our project is based on a modern web architecture using a frontend, backend, and
 - **Database:** PostgreSQL
 - **ORM:** Prisma
 
+---
+
 ## Instructions
 
 ### Requirements
-
 You must have the following installed:
-
 - Docker
 - Docker Compose
 
-Check installation:
+### Run the Project
+To initialize and start the full stack in development mode:
 
-    docker --version
-    docker compose version
+```bash
+make up
+```
 
 ### Available Make Commands
 
-To display all available targets:
-
-    make help
-
-## Run the project
-
-### Start Stack
-
-| Command | Description | Scope |
-|---|---|---|
-| `make up` | Build and run all containers | Dev |
-| `make build` | Build all containers | Dev |
-| `make no-cache` | Rebuild all containers in no-cache mode | Dev |
-| `make re` | Stop, rebuild, and restart the full stack | Dev |
-| `make reset` | Stop, remove volumes, full rebuild with no cache, and restart containers | Dev |
-| `make prod` | Build and run all containers | Prod |
-
-### Stop Stack
-| Command | Description | Scope |
-|---|---|---|
-| `make down` | Stop all running containers | Dev & Prod |
-| `make down-v` | Remove volumes and stop running containers | Dev & Prod |
-
-### Utility
-
 | Command | Description |
-|---|---|
-| `make help` | Lists all make targets wit ha description of what they do |
+| :--- | :--- |
+| `make help` | List all available make targets |
+| `make setup` | Initialize required local files with default values for development |
+| `make up` | Run setup if needed, then build and run all containers in development mode |
+| `make build` | Build all containers in development mode |
+| `make no-cache` | Rebuild all containers in development mode without using cache |
+| `make re` | Stop, rebuild, and restart the full development stack |
+| `make reset` | Stop containers, remove volumes, rebuild with no cache, and restart the development stack |
+| `make prod` | Build and run all containers in production mode |
+| `make down` | Stop all running containers |
+| `make down-v` | Stop containers and remove volumes |
 | `make ps` | Display all running containers |
-| `make ls` | Display all images |
-| `make info` | Display Docker system information and build cache details |
-
-### Logs
-| Command | Description |
-|---|---|
+| `make ls` | Display all Docker images |
+| `make info` | Display Docker system and build cache information |
 | `make logs` | Display logs for all containers |
 | `make logs-proxy` | Display logs for the proxy container |
 | `make logs-front` | Display logs for the frontend container |
 | `make logs-back` | Display logs for the backend container |
 | `make logs-db` | Display logs for the database container |
+| `make clean` | Remove dangling images, stopped containers, unused networks, and build cache |
+| `make nuke` | Fully wipe the stack by stopping containers, removing volumes, images, and local setup files |
 
-### Clean
-| Command | Description | Scope |
-|---|---|---|
-| `make clean` | Remove dangling images, stopped containers, unused networks, and build cache | Dev & Prod |
-| `make nuke` | Full wipe: stop stack, remove volumes and images | Dev & Prod |
-
-### Dev Tools
-
-| Command | Description | Scope |
-|---|---|---|
-| `make setup` | Initialize all files needed to run the project using default values | Dev |
+---
 
 ## Project Documentation
 
-Detailed documentation is available in the following wiki pages:
+Detailed documentation is available in the sections below.
 
-- [[Setup and Secrets]]
-- [[Backend Users API]]
-- [[API Testing]]
-- [[Next Steps]]
+### Backend / Game Module
+* [[Game Module Index]]
+* [[Where to Start in the Code]]
+* [[Real‐Time Game Flow]]
+* [[Current State, Gaps, and Extension Points]]
+* [[The Actionable Architecture Map]]
+* [[Bridging Game Identity with Real Users]]
+* [[Persistence, Match History, and Stats]]
+* [[Design Guide for Three Men's Morris]]
+* [[Vacation Handoff Suggested Work Order]]
+* [[Game API and Socket Events Quick Reference]]
+
+### Backend / Users & Testing
+* [[Backend Users API]]
+* [[API Testing]]
+
+### Frontend
+* [[Routing & Connections]]
+
+### Infrastructure
+* [[Setup and Secrets]]
+* [[Environment Variables & Secrets — Where Does It Go?]]
+
+### Roadmap
+* [[Next Steps]]
+
+---
+
+## Notes
+The current project includes a working real-time game flow on the backend. The wiki documents both the current implementation and the planned extension points. The most important ongoing topics are identity bridging, persistence/history, the second game, and matchmaking.
