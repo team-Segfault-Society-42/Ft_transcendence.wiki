@@ -1,5 +1,3 @@
-# Game Architecture Overview
-
 ## Purpose
 
 This page explains how the current real-time game architecture works across:
@@ -215,7 +213,6 @@ That means:
 This is the most important future bridge to document and evolve.
 
 ### Current spectator model
-
 The current role assignment logic already supports spectators.
 
 Behavior today:
@@ -230,7 +227,7 @@ A spectator:
 - cannot play moves
 - cannot request replay
 
-So the current backend already includes the foundation for live game spectating, even though the product-level "spectate any game" flow is not finished yet. :contentReference[oaicite:1]{index=1}
+So the current backend already includes the foundation for live game spectating, even though the product-level "spectate any game" flow is not finished yet.
 
 ---
 
@@ -317,11 +314,39 @@ sequenceDiagram
 
 ---
 
+## Spectator Capability: Current State vs Intended Product Feature
+
+There are two different meanings of "spectator mode" that should not be confused.
+
+### 1. Current backend capability
+The current implementation already supports **live spectators inside a known game room**.
+
+If a client joins a game after both player slots are already taken:
+- the client is assigned the `spectator` role
+- the client joins the same Socket.IO room
+- the client receives the same live state updates as players
+- the client is blocked from gameplay actions
+
+### 2. Intended product feature
+The broader product goal is to allow a user to **spectate any game they want**.
+
+That requires more than just the backend role:
+- a way to discover or select active games
+- a route or UI entrypoint for spectating
+- possibly public/private visibility rules
+- possibly dedicated spectator-facing UX
+
+So the current code already provides the real-time synchronization foundation for spectators, but not yet the complete "spectate any live game" product flow.
+
+---
+
 ## What Is Already Working
 
 The current architecture already supports:
 - real-time room-based game updates
 - role assignment (`X`, `O`, `spectator`)
+- spectator role assignment for additional clients joining the same game room
+- live spectator synchronization through the same `game_updated` broadcast flow
 - backend move validation
 - win / draw / timeout / forfeit handling
 - replay voting and board reset
@@ -337,6 +362,11 @@ These pieces are enough to serve as a strong base for the next iterations.
 
 The following important pieces are not fully integrated yet:
 - game identity tied to authenticated users instead of socket ids
+- active game discovery for spectators (list / browse / choose a live game)
+- dedicated frontend entry flow for spectating any running match
+- spectator-oriented UI/UX (watch mode, labels, optional controls)
+- access policy for public vs private spectating
+- optional spectator-specific features such as chat or live game directory
 - persistence of live/finished games to the database
 - match history fully linked to user records
 - matchmaking
