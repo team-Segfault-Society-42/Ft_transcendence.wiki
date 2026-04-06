@@ -4,7 +4,7 @@
 
 ###  Backend
 
-#### 🎮 Game Module
+####  Game Module
 * [Overview & Architecture](Game-Architecture-Overview)
 * [Real-Time Flow](Real-Time-Game-Flow)
 * [Current Gaps & Extensions](Current-State,-Gaps,-and-Extension-Points)
