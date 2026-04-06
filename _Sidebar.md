@@ -2,7 +2,7 @@
 
 ---
 
-### 📂 Backend
+###  Backend
 
 #### 🎮 Game Module
 * [Overview & Architecture](Game-Architecture-Overview)
@@ -16,7 +16,7 @@
     * [Three Men's Morris Guide](Design-Guide-for-Three-Men's-Morris)
     * [Vacation Handoff](Vacation-Handoff-Suggested-Work-Order)
 
-#### 🔐 Auth & Users
+####  Auth & Users
 * [Users API Reference](Backend-Users-API)
 * [Auth Flow](Bridging-Game-Identity-with-Real-Users)
 
