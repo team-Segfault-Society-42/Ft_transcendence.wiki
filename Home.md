@@ -92,7 +92,7 @@ Detailed documentation is available in the sections below.
 
 ### Infrastructure
 * [[Setup and Secrets]]
-* [[Environment Variables & Secrets — Where Does It Go?]]
+* [[Environment Variables & Secrets]]
 
 ### Roadmap
 * [[Next Steps]]
