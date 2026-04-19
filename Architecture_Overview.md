@@ -21,11 +21,11 @@ The application follows a standard web architecture with a reverse proxy and con
 
 ```mermaid
 flowchart LR
-	Client[Browser / Client]
-	nginx[nginx Reverse Proxy]
-	frontend[Frontend (React)]
-	backend[Backend (NestJS)]
-	db[(PostgreSQL Database)]
+	Client["Browser / Client"]
+	nginx["nginx Reverse Proxy"]
+	frontend["Frontend (React)"]
+	backend["Backend (NestJS)"]
+	db[("PostgreSQL Database")]
 
 	Client --> nginx
 	nginx --> frontend
@@ -35,27 +35,27 @@ flowchart LR
 
 ### Explanation
 
-- **Client (Browser)**
+- **Client (Browser)**  
   The user interacts with the application through a web browser.
 
-- **nginx (Reverse Proxy)**
+- **nginx (Reverse Proxy)**  
   - Routes incoming traffic
   - Handles `/api` requests → backend
   - Serves frontend application
   - Prepares the system for HTTPS in production
 
-- **Frontend (React)**
+- **Frontend (React)**  
   - Handles UI and user interaction
   - Sends HTTP requests to backend API
   - Displays game, user data, and state
 
-- **Backend (NestJS)**
+- **Backend (NestJS)**  
   - Core application logic
   - Authentication system (JWT, OAuth)
   - API endpoints (users, auth, game)
   - Communicates with database via Prisma
 
-- **Database (PostgreSQL)**
+- **Database (PostgreSQL)**  
   - Stores persistent data (users, game data, etc.)
 
 ---
@@ -66,14 +66,14 @@ The project uses Docker Compose to orchestrate services.
 
 ```mermaid
 flowchart TB
-	subgraph Docker
-		nginx
-		frontend
-		backend
-		db[(PostgreSQL)]
+	subgraph docker_stack["Docker"]
+		nginx["nginx"]
+		frontend["frontend"]
+		backend["backend"]
+		db[("PostgreSQL")]
 	end
 
-	Client --> nginx
+	Client["Browser / Client"] --> nginx
 	nginx --> frontend
 	nginx --> backend
 	backend --> db
@@ -85,7 +85,7 @@ flowchart TB
 - The system can be started with:
 
 ```bash
-make up
+docker compose up --build
 ```
 
 - Environment variables are managed via `.env`
@@ -98,16 +98,16 @@ All backend requests follow a structured flow:
 
 ```mermaid
 flowchart LR
-	Client --> nginx --> Backend
+	Client["Browser / Client"] --> nginx["nginx"] --> backend["Backend"]
 
-	subgraph Backend [Backend (NestJS)]
-		Guard[Auth Guard]
-		Controller
-		Service
-		Prisma
+	subgraph nest_backend["Backend (NestJS)"]
+		guard["Auth Guard"]
+		controller["Controller"]
+		service["Service"]
+		prisma["Prisma"]
 	end
 
-	Backend --> Guard --> Controller --> Service --> Prisma --> DB[(Database)]
+	backend --> guard --> controller --> service --> prisma --> db[("Database")]
 ```
 
 ### Flow Explanation
@@ -128,14 +128,15 @@ Authentication is handled entirely in the backend layer.
 
 ```mermaid
 flowchart LR
-	Client --> nginx --> Backend
+	Client["Browser / Client"] --> nginx["nginx"] --> backend["Backend"]
 
-	subgraph Auth_Flow [Auth Flow]
-		Cookie[HttpOnly Cookie]
-		Guard[JwtAuthGuard]
+	subgraph auth_flow["Auth Flow"]
+		cookie["HttpOnly Cookie"]
+		guard["JwtAuthGuard"]
+		controller["Controller"]
 	end
 
-	Backend --> Cookie --> Guard --> Controller
+	backend --> cookie --> guard --> controller
 ```
 
 ### Key Concepts
@@ -189,10 +190,10 @@ At a high level:
 
 ```mermaid
 flowchart LR
-	Player1 --> Frontend
-	Player2 --> Frontend
-	Frontend --> Backend
-	Backend --> GameState[(Game State)]
+	player1["Player 1"] --> frontend["Frontend"]
+	player2["Player 2"] --> frontend
+	frontend --> backend["Backend"]
+	backend --> game_state[("Game State")]
 ```
 
 ### Notes
