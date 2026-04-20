@@ -201,3 +201,24 @@ The database architecture:
 - is designed to scale with additional features
 
 This provides a solid foundation for authentication, gameplay, and future modules.
+
+---
+
+## 13. Sources
+
+### Database & SQL
+- PostgreSQL Documentation: https://www.postgresql.org/docs/
+
+### Prisma ORM
+- Prisma Docs: https://www.prisma.io/docs
+
+### Database Design
+- Database Design Basics (Microsoft): https://learn.microsoft.com/en-us/office/troubleshoot/access/database-design-basics
+
+---
+
+## 14. Notes on Sources
+
+- PostgreSQL docs used for relational database behavior.
+- Prisma docs used for ORM and schema design.
+- Database design principles ensure scalability and consistency.

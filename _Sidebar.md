@@ -2,73 +2,89 @@
 
 ---
 
+## Core Architecture
+
+- [Architecture Overview](Architecture-Overview)
+
+---
+
 ## Backend
 
-### Game Module
-**→ Start here**
+- [Backend Overview](Backend-Overview)
+- [Authentication](Authentication)
+- [API Overview](API-Overview)
+- [Database Architecture](Database-Architecture)
+- [DevOps & Environment](DevOps-&-Environment)
+
+---
+
+## Game Module
+
+### → Start here
 - [Game Module Index](Game-Module-Index)
 - [Where to Start in the Code](Where-to-Start-in-the-Code)
 
-**→ Core architecture**
-- [Real-Time Flow](Real‐Time-Game-Flow)
+### → Core architecture
+- [Real-Time Game Flow](Real‐Time-Game-Flow)
 - [Current Gaps & Extensions](Current-State,-Gaps,-and-Extension-Points)
 - [Actionable Architecture Map](The-Actionable-Architecture-Map)
 
-**→ Implementation guides**
+### → Implementation guides
 - [Identity Bridge](Bridging-Game-Identity-with-Real-Users)
 - [Persistence & Stats](Persistence,-Match-History,-and-Stats)
 - [Three Men's Morris Guide](Design-Guide-for-Three-Men's-Morris)
 - [Vacation Handoff](Vacation-Handoff-Suggested-Work-Order)
 
-**→ Reference**
+### → Reference
 - [Quick API & Socket Ref](Game-API-and-Socket-Events-Quick-Reference)
 
-### Auth & Users
-- [Users API Reference](Backend-Users-API)
+---
 
-### Testing
-- [API Testing Guide](API-Testing)
+## Auth & Users
+
+- [Users API Reference](Backend-Users-API)
 
 ---
 
 ## Database
 
-**→ Start here**
+### → Start here
 - [Database Module Index](Database-Module-Index)
 - [Where to Start in the Database Code](Where-to-Start-in-the-Database-Code)
 
-**→ Core architecture**
+### → Core architecture
 - [Database Architecture Overview](Database-Architecture-Overview)
 - [Current Schema and Data Ownership](Current-Schema-and-Data-Ownership)
 - [Postgres and Prisma Bootstrap and Runtime](Postgres-and-Prisma-Bootstrap-and-Runtime)
 
-**→ Consistency & boundaries**
+### → Consistency & boundaries
 - [Database Consistency and Persistence Boundaries](Database-Consistency-and-Persistence-Boundaries)
 
-**→ Current state**
+### → Current state
 - [Database Current State, Gaps, and Roadmap](Database-Current-State,-Gaps,-and-Roadmap)
 
 ---
 
 ## Frontend
 
-**→ Start here**
+### → Start here
 - [Frontend Module Index](Frontend-Module-Index)
 
-**→ Core architecture**
+### → Core architecture
 - [Frontend Architecture Overview](Frontend-Architecture-Overview)
 - [Frontend Routing, Layout, and Page Responsibilities](Frontend-Routing,-Layout,-and-Page-Responsibilities)
 - [Frontend Real Time Game Flow](Frontend-Real-Time-Game-Flow)
 
-**→ Functional layers**
+### → Functional layers
 - [Frontend Auth, User, i18n, and API Layer](Frontend-Auth,-User,-i18n,-and-API-Layer)
 
-**→ Current state**
+### → Current state
 - [Frontend Current State, Missing Pieces, and Planned Next Steps](Frontend-Current-State,-Missing-Pieces,-and-Planned-Next-Steps)
 
 ---
 
 ## Infrastructure
+
 - [Setup & Secrets](Setup-and-Secrets)
 - [Env Variables](Environment-Variables-&-Secrets)
 - [Routing & Connections](Routing-&-Connections)
@@ -76,9 +92,11 @@
 ---
 
 ## Roadmap
+
 - [Next Steps](Next-Steps)
 
 ---
 
-## Meta
-- [GitHub Wiki Page Sources](GitHub-Wiki-Page-Sources)
+## References
+
+- [Sources](Sources)

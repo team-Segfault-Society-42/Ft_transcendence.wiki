@@ -90,19 +90,26 @@ They control:
 
 ---
 
-## 6. NODE_ENV
+## 6. Environment Separation (Important)
 
-A critical variable is:
+The project uses **Docker Compose override files**:
 
-```env
-NODE_ENV=development
-```
+- `compose.yaml` → base configuration
+- `compose.dev.yaml` → development overrides
+- `compose.prod.yaml` → production overrides
 
-or
+### Key Idea
 
-```env
-NODE_ENV=production
-```
+- Same variable names
+- Different values per environment
+- No need to manually switch `.env`
+
+This allows:
+
+- clean separation between environments
+- safer configuration management
+- no manual file editing
+
 
 ---
 
@@ -146,22 +153,8 @@ This ensures:
 
 ---
 
-## 8. Recommended Environment Setup
 
-For better structure:
-
-- `.env.development`
-- `.env.production`
-
-### Benefits
-
-- avoids mixing configurations
-- clearer deployment logic
-- reduces errors
-
----
-
-## 9. Database Configuration
+## 8. Database Configuration
 
 Database connection is defined via environment variables.
 
@@ -173,7 +166,7 @@ DATABASE_URL=postgresql://user:password@db:5432/database
 
 ---
 
-## 10. Prisma Integration
+## 9. Prisma Integration
 
 Prisma reads the database configuration from environment variables.
 
@@ -187,7 +180,7 @@ flowchart LR
 
 ---
 
-## 11. Development vs Production
+## 10. Development vs Production
 
 ### Development
 
@@ -205,7 +198,7 @@ flowchart LR
 
 ---
 
-## 12. Future Improvements
+## 11. Future Improvements
 
 - HTTPS with SSL certificates
 - CI/CD pipeline
@@ -214,7 +207,7 @@ flowchart LR
 
 ---
 
-## 13. Summary
+## 12. Summary
 
 The DevOps layer ensures:
 
@@ -224,3 +217,27 @@ The DevOps layer ensures:
 - safe authentication behavior across environments
 
 This connects infrastructure decisions with backend behavior.
+
+---
+
+## 13. Sources
+
+### Docker
+- Docker Docs: https://docs.docker.com/
+
+### Docker Compose
+- Compose Docs: https://docs.docker.com/compose/
+
+### nginx
+- nginx Reverse Proxy: https://docs.nginx.com/nginx/admin-guide/web-server/reverse-proxy/
+
+### Environment Config
+- Twelve-Factor App: https://12factor.net/config
+
+---
+
+## 14. Notes on Sources
+
+- Docker and Compose docs used for service orchestration.
+- nginx docs used for routing.
+- Twelve-factor principles used for environment configuration design.

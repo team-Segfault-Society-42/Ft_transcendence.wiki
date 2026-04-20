@@ -171,3 +171,30 @@ The backend architecture ensures:
 - secure authentication handling
 - maintainable code structure
 - scalability for future modules
+
+---
+
+## 10. Sources
+
+### NestJS Architecture
+- NestJS Fundamentals: https://docs.nestjs.com/first-steps
+- NestJS Controllers: https://docs.nestjs.com/controllers
+- NestJS Providers / Services: https://docs.nestjs.com/providers
+
+### Guards & Request Lifecycle
+- NestJS Guards: https://docs.nestjs.com/guards
+- Execution Context: https://docs.nestjs.com/fundamentals/execution-context
+
+### Backend Architecture Concepts
+- Layered Architecture (general concept): https://martinfowler.com/bliki/LayeredArchitecture.html
+
+### Prisma ORM
+- Prisma Documentation: https://www.prisma.io/docs
+
+---
+
+## 11. Notes on Sources
+
+- NestJS documentation was used to structure controllers, services, and guards.
+- The layered architecture follows common backend design principles described by Martin Fowler.
+- Prisma documentation was used for database interaction and ORM design.

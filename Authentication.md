@@ -414,7 +414,7 @@ Even after OAuth succeeds, the project still creates its own local authenticated
 
 ### Reason
 
-OAuth proves identity with the provider.  
+OAuth proves identity with the provider.
 The local backend still needs its own session mechanism for:
 
 - protecting internal routes
@@ -422,7 +422,7 @@ The local backend still needs its own session mechanism for:
 - integrating with local database records
 - keeping one unified auth system for both local and OAuth logins
 
-This is why OAuth does not replace JWT inside the backend architecture.  
+This is why OAuth does not replace JWT inside the backend architecture.
 It feeds into it.
 
 ---
@@ -501,3 +501,37 @@ The authentication system is designed to:
 - maintain a consistent local session model through JWT and HttpOnly cookies
 
 This makes authentication a core and structured subsystem of the backend rather than scattered logic across controllers.
+
+---
+
+## 25. Sources
+
+### Authentication & JWT
+- JWT Specification (RFC 7519): https://datatracker.ietf.org/doc/html/rfc7519
+- Introduction to JWT (Auth0): https://auth0.com/docs/secure/tokens/json-web-tokens
+
+### OAuth 2.0
+- OAuth 2.0 Specification (RFC 6749): https://datatracker.ietf.org/doc/html/rfc6749
+- 42 API OAuth Documentation: https://api.intra.42.fr/apidoc/guides/web_application_flow
+
+### NestJS Authentication
+- NestJS Authentication Guide: https://docs.nestjs.com/security/authentication
+- NestJS Guards: https://docs.nestjs.com/guards
+
+### Password Hashing
+- bcrypt documentation (npm): https://www.npmjs.com/package/bcrypt
+- OWASP Password Storage Guidelines: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+
+### HTTP & Cookies
+- MDN HttpOnly Cookies: https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies
+- MDN Set-Cookie Header: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie
+
+---
+
+## 26. Notes on Sources
+
+- JWT and OAuth specifications were used to design authentication flows.
+- NestJS documentation was used for implementing guards and auth structure.
+- OWASP guidelines were referenced for secure password handling.
+- MDN documentation was used for correct cookie behavior and security considerations.
+

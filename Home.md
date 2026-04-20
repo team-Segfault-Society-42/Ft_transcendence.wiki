@@ -2,17 +2,35 @@
 
 > *This project has been created as part of the 42 curriculum by ameechan, nryser, nadhman, mbendidi, and jdecarro.*
 
+---
+
 ## Description
 
 `ft_transcendence` is a multiplayer web application developed as the final project of the 42 curriculum.
 
-The current project direction focuses on:
-- A real-time multiplayer game architecture.
-- Authenticated user flows.
-- A robust frontend/backend/database stack.
-- Extensibility toward additional games, persistence, and matchmaking.
+The project focuses on:
 
-The application is built around a modern web architecture using a reverse proxy to bridge the frontend and backend services.
+- Real-time multiplayer game architecture
+- Authenticated user flows
+- A full-stack system (frontend, backend, database)
+- Extensibility for additional games, persistence, and matchmaking
+
+The application is built around a modern architecture using a reverse proxy to connect frontend and backend services.
+
+---
+
+## System Overview (Start Here)
+
+To understand how the system works internally:
+
+- [Architecture Overview](Architecture-Overview)
+- [Backend Overview](Backend-Overview)
+- [Authentication](Authentication)
+- [API Overview](API-Overview)
+- [Database Architecture](Database-Architecture)
+- [DevOps & Environment](DevOps-&-Environment)
+
+These pages explain the **core system design and backend logic**.
 
 ---
 
@@ -29,75 +47,157 @@ The application is built around a modern web architecture using a reverse proxy 
 ## Instructions
 
 ### Requirements
-You must have the following installed:
+
+You must have installed:
+
 - Docker
 - Docker Compose
 
+---
+
 ### Run the Project
-To initialize and start the full stack in development mode:
 
 ```bash
 make up
 ```
 
-### Available Make Commands
+---
+
+## Available Make Commands
+
+### START STACK
 
 | Command | Description |
-| :--- | :--- |
-| `make help` | List all available make targets |
-| `make setup` | Initialize required local files with default values for development |
-| `make up` | Run setup if needed, then build and run all containers in development mode |
-| `make build` | Build all containers in development mode |
-| `make no-cache` | Rebuild all containers in development mode without using cache |
-| `make re` | Stop, rebuild, and restart the full development stack |
-| `make reset` | Stop containers, remove volumes, rebuild with no cache, and restart the development stack |
-| `make prod` | Build and run all containers in production mode |
-| `make down` | Stop all running containers |
-| `make down-v` | Stop containers and remove volumes |
-| `make ps` | Display all running containers |
-| `make ls` | Display all Docker images |
-| `make info` | Display Docker system and build cache information |
-| `make logs` | Display logs for all containers |
-| `make logs-proxy` | Display logs for the proxy container |
-| `make logs-front` | Display logs for the frontend container |
-| `make logs-back` | Display logs for the backend container |
-| `make logs-db` | Display logs for the database container |
-| `make clean` | Remove dangling images, stopped containers, unused networks, and build cache |
-| `make nuke` | Fully wipe the stack by stopping containers, removing volumes, images, and local setup files |
+|--------|------------|
+| `make up` | Build and run all containers (DEV) |
+| `make build` | Build all containers (DEV) |
+| `make no-cache` | Rebuild all containers without cache (DEV) |
+| `make re` | Stop, rebuild, and restart full stack (DEV) |
+| `make reset` | Full reset: remove volumes, rebuild, restart (DEV) |
+| `make prod` | Build and run containers (PROD) |
+
+---
+
+### STOP STACK
+
+| Command | Description |
+|--------|------------|
+| `make down` | Stop all containers (DEV) |
+| `make downv` | Stop and remove volumes (DEV) |
+| `make p-down` | Stop all containers (PROD) |
+| `make p-downv` | Stop and remove volumes (PROD) |
+
+---
+
+### UTILITY
+
+| Command | Description |
+|--------|------------|
+| `make ps` | Show running containers (DEV) |
+| `make p-ps` | Show running containers (PROD) |
+| `make ls` | Show Docker images |
+| `make info` | Show Docker system info |
+
+---
+
+### LOGS
+
+| Command | Description |
+|--------|------------|
+| `make logs` | Show logs (DEV) |
+| `make logs-proxy` | Proxy logs |
+| `make logs-front` | Frontend logs |
+| `make logs-back` | Backend logs |
+| `make logs-db` | Database logs |
+| `make p-logs` | Show logs (PROD) |
+
+---
+
+### CLEAN
+
+| Command | Description |
+|--------|------------|
+| `make clean` | Remove unused Docker resources |
+| `make nuke` | Full wipe: containers, volumes, images, env |
 
 ---
 
 ## Project Documentation
 
-Detailed documentation is available in the sections below.
+### Core Architecture
 
-### Backend / Game Module
-* [[Game Module Index]]
-* [[Where to Start in the Code]]
-* [[Real‐Time Game Flow]]
-* [[Current State, Gaps, and Extension Points]]
-* [[The Actionable Architecture Map]]
-* [[Bridging Game Identity with Real Users]]
-* [[Persistence, Match History, and Stats]]
-* [[Design Guide for Three Men's Morris]]
-* [[Vacation Handoff Suggested Work Order]]
-* [[Game API and Socket Events Quick Reference]]
+- [Architecture Overview](Architecture-Overview)
+- [Backend Overview](Backend-Overview)
+- [Authentication](Authentication)
+- [API Overview](API-Overview)
+- [Database Architecture](Database-Architecture)
+- [DevOps & Environment](DevOps-&-Environment)
+
+---
+
+### Game Module
+
+- [Game Module Index](Game-Module-Index)
+- [Where to Start in the Code](Where-to-Start-in-the-Code)
+- [Real-Time Game Flow](Real‐Time-Game-Flow)
+- [Current State, Gaps, and Extension Points](Current-State,-Gaps,-and-Extension-Points)
+- [The Actionable Architecture Map](The-Actionable-Architecture-Map)
+- [Bridging Game Identity with Real Users](Bridging-Game-Identity-with-Real-Users)
+- [Persistence, Match History, and Stats](Persistence,-Match-History,-and-Stats)
+- [Design Guide for Three Men's Morris](Design-Guide-for-Three-Men's-Morris)
+- [Vacation Handoff Suggested Work Order](Vacation-Handoff-Suggested-Work-Order)
+- [Game API and Socket Events Quick Reference](Game-API-and-Socket-Events-Quick-Reference)
+
+---
 
 ### Backend / Users & Testing
-* [[Backend Users API]]
-* [[API Testing]]
+
+- [Backend Users API](Backend-Users-API)
+- [API Testing](API-Testing)
+
+---
 
 ### Frontend
-* [[Routing & Connections]]
+
+- [Routing & Connections](Routing-&-Connections)
+
+---
 
 ### Infrastructure
-* [[Setup and Secrets]]
-* [[Environment Variables & Secrets]]
+
+- [Setup and Secrets](Setup-and-Secrets)
+- [Environment Variables & Secrets](Environment-Variables-&-Secrets)
+
+---
 
 ### Roadmap
-* [[Next Steps]]
+
+- [Next Steps](Next-Steps)
+
+---
+
+### References
+
+- [Sources](Sources)
 
 ---
 
 ## Notes
-The current project includes a working real-time game flow on the backend. The wiki documents both the current implementation and the planned extension points. The most important ongoing topics are identity bridging, persistence/history, the second game, and matchmaking.
+
+The project currently includes:
+
+- a working real-time game flow
+- authentication system (JWT + cookies + OAuth)
+- structured backend architecture
+
+The wiki documents both:
+
+- current implementation
+- planned extension points
+
+Key ongoing topics include:
+
+- identity bridging
+- persistence and match history
+- additional games
+- matchmaking

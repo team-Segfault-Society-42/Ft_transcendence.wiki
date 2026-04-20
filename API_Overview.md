@@ -245,3 +245,34 @@ The API layer:
 - integrates with Prisma and PostgreSQL for data
 
 This structure ensures a clean and maintainable interface between frontend and backend.
+
+---
+
+## 14. Sources
+
+### HTTP & REST
+- MDN HTTP Overview: https://developer.mozilla.org/en-US/docs/Web/HTTP/Overview
+- REST API Concepts (Microsoft): https://learn.microsoft.com/en-us/azure/architecture/best-practices/api-design
+
+### NestJS Routing & Controllers
+- NestJS Controllers: https://docs.nestjs.com/controllers
+- NestJS Routing: https://docs.nestjs.com/controllers#routing
+
+### Authentication Integration
+- NestJS Guards: https://docs.nestjs.com/guards
+
+### Reverse Proxy (nginx)
+- nginx Reverse Proxy Guide: https://docs.nginx.com/nginx/admin-guide/web-server/reverse-proxy/
+
+### Swagger / OpenAPI
+- NestJS Swagger: https://docs.nestjs.com/openapi/introduction
+- OpenAPI Specification: https://swagger.io/specification/
+
+---
+
+## 15. Notes on Sources
+
+- MDN and Microsoft docs were used to define HTTP and REST API structure.
+- NestJS documentation was used for routing, controllers, and guards.
+- nginx documentation was used to understand request routing through a reverse proxy.
+- Swagger/OpenAPI was used for API documentation and testing interface.
