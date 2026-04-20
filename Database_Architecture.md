@@ -15,14 +15,31 @@ The goal is to provide:
 - type-safe access from the backend
 - a maintainable schema for future features
 
+## Scope
+
+This document describes the **core database structure and schema** (Prisma + PostgreSQL).
+For runtime and game persistence architecture, see:
+→ Database Architecture Overview
+
 ---
 
 ## 2. Database Stack
 
 ```mermaid
 flowchart LR
-	backend["Backend (NestJS)"] --> prisma["Prisma ORM"]
-	prisma --> db[("PostgreSQL Database")]
+	subgraph backend["NestJS Backend"]
+		service["Service Layer"]
+	end
+
+	subgraph prisma["Prisma ORM"]
+		client["Prisma Client"]
+	end
+
+	subgraph db["PostgreSQL"]
+		user["User Table"]
+	end
+
+	service --> client --> user
 ```
 
 ### Explanation

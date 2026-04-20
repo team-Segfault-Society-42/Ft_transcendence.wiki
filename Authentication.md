@@ -78,6 +78,34 @@ The standard authentication path is based on email and password.
 6. Browser stores the cookie and sends it automatically on future requests
 7. Protected endpoints validate the JWT through `JwtAuthGuard`
 
+## 4.1 End-to-End Authentication Flow
+
+The following diagram summarizes how authentication behaves across login and protected requests:
+
+```mermaid
+flowchart LR
+    user["User (Browser)"] --> login["POST /auth/login"]
+    login --> backend["Auth Controller"]
+    backend --> service["Auth Service"]
+    service --> db[("Database")]
+
+    service --> jwt["Generate JWT"]
+    jwt --> cookie["Set HttpOnly Cookie"]
+
+    cookie --> browser["Browser stores cookie"]
+
+    browser --> request["GET /api/protected"]
+    request --> guard["JwtAuthGuard"]
+    guard --> verify["Verify JWT"]
+
+    verify --> controller["Controller"]
+    controller --> service2["Service"]
+    service2 --> db
+
+    db --> response["Response"]
+    response --> user
+```
+
 ---
 
 ## 5. Registration Flow

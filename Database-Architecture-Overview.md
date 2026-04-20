@@ -6,6 +6,12 @@ This page explains how the database layer is organized after the persistence bra
 
 It focuses on the real target architecture described by the branch, not on the older user-only schema.
 
+## Scope
+
+This document describes the **runtime and persistence architecture** of the database layer.
+For schema and model definitions, see:
+→ Database Architecture
+
 ---
 
 ## Main Stack

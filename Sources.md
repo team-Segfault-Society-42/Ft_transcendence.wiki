@@ -43,6 +43,9 @@ Each module also includes its own sources section, but this page provides a **gl
 - https://docs.nestjs.com/guards
 - https://docs.nestjs.com/fundamentals/execution-context
 
+### Validation (DTO / Pipes)
+- https://docs.nestjs.com/techniques/validation
+
 ### General Architecture
 - Layered Architecture (Martin Fowler): https://martinfowler.com/bliki/LayeredArchitecture.html
 
@@ -57,6 +60,9 @@ Each module also includes its own sources section, but this page provides a **gl
 ### Swagger / OpenAPI
 - NestJS Swagger: https://docs.nestjs.com/openapi/introduction
 - OpenAPI Spec: https://swagger.io/specification/
+
+### API Testing (curl)
+- curl man page: https://curl.se/docs/manpage.html
 
 ---
 
