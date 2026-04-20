@@ -23,12 +23,12 @@ The application is built around a modern architecture using a reverse proxy to c
 
 To understand how the system works internally:
 
-- [Architecture Overview](Architecture-Overview)
-- [Backend Overview](Backend-Overview)
+- [Architecture Overview](Architecture_Overview)
+- [Backend Overview](Backend_Overview)
 - [Authentication](Authentication)
-- [API Overview](API-Overview)
-- [Database Architecture](Database-Architecture)
-- [DevOps & Environment](DevOps-&-Environment)
+- [API Overview](API_Overview)
+- [Database Architecture](Database_Architecture)
+- [DevOps & Environment](DevOps_Environment)
 
 These pages explain the **core system design and backend logic**.
 
@@ -126,12 +126,12 @@ make up
 
 ### Core Architecture
 
-- [Architecture Overview](Architecture-Overview)
-- [Backend Overview](Backend-Overview)
+- [Architecture Overview](Architecture_Overview)
+- [Backend Overview](Backend_Overview)
 - [Authentication](Authentication)
-- [API Overview](API-Overview)
-- [Database Architecture](Database-Architecture)
-- [DevOps & Environment](DevOps-&-Environment)
+- [API Overview](API_Overview)
+- [Database Architecture](Database_Architecture)
+- [DevOps & Environment](DevOps_Environment)
 
 ---
 
@@ -152,8 +152,8 @@ make up
 
 ### Backend / Users & Testing
 
-- [Backend Users API](Backend-Users-API)
-- [API Testing](API-Testing)
+- [Backend Users API](Backend_Users_API)
+- [API Testing](API_Testing)
 
 ---
 
