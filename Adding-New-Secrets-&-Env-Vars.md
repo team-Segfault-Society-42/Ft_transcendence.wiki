@@ -1,69 +1,53 @@
-There are three places a variable or secret can live, and the rule for choosing is simple:
+# Adding New Secrets & Env Vars
 
-> **Is it sensitive, or only needed in dev?** → dev-only env var or secret file.
-> **Does prod need it, and is it safe to commit a placeholder?** → `.env.example`.
+## TL;DR
 
----
+- Choose one of these paths:
+  - shared non-sensitive value -> `.env.example` + `make/setup.mk`
+  - dev-only value -> `make/setup.mk` + `compose.dev.yaml`
+  - runtime secret file -> `make/setup.mk` + `compose.yaml` + service secret mount
+- If backend code needs `process.env.MY_KEY`, make sure the backend container really receives it
+- If backend code should read a Docker secret as an env var at runtime, also update `backend/docker-entrypoint.sh`
 
-## The Three Categories
+## Technical Contract
 
-### Shared `.env` Variables
-
-Non-sensitive variables that are needed in **both dev and prod**. A placeholder with a sensible default lives in `.env.example` so that prod can override it at deploy time.
-
-Examples: `POSTGRES_VERSION`, `POSTGRES_DB`, `POSTGRES_USER`, `BACKEND_USER`
-
-**To add one:**
-1. Add the variable to `.env.example` with a descriptive placeholder/example value
-2. Add a `KEY=default_value` entry to `DEFAULT_ENV_VARS` in `make/setup.mk` — this is the value `make setup` will apply automatically for dev
-
----
-
-### Dev-Only `.env` Variables
-
-Variables that are **sensitive or dev-specific** and must never appear in `.env.example` (and therefore never in prod's environment unless explicitly set there). They are prepended to `.env` by `make setup` but have no entry in `.env.example`.
-
-Examples: `JWT_SECRET`, `DATABASE_URL`, `BACKEND_PW`
-
-**To add one:**
-1. Add a `KEY=default_value` entry to `DEV_ONLY_ENV_VARS` in `make/setup.mk`
-2. Add it to the `environment:` block of the relevant service in `compose.dev.yaml`
-3. **Do not** add it to `.env.example` or `compose.yaml`
-
----
-
-### Secret Files
-
-Passwords and tokens that the backend reads from `/run/secrets/<name>` at runtime rather than from env vars. Docker mounts these from `secrets/<name>.txt` on the host. This is the most secure option — the value is never exposed as a plain environment variable in prod.
-
-Examples: `backend_pw.txt`, `postgres_root_pw.txt`, `jwt_secret.txt`
-
-**To add one:**
-1. Add a `filename.txt=default_value` entry to `DEFAULT_SECRETS` in `make/setup.mk`
-2. Add `$(SECRETS_DIR)filename.txt` to `REQUIRED_FILES` in `make/setup.mk`
-3. Declare it in the top-level `secrets:` block of `compose.yaml`:
-   ```yaml
-   secrets:
-     my_secret:
-       file: ./secrets/my_secret.txt
-   ```
-4. Mount it in the relevant service(s) in `compose.yaml`:
-   ```yaml
-   services:
-     backend:
-       secrets:
-         - my_secret
-   ```
-   The service can then read it at `/run/secrets/my_secret`.
-
----
-
-## Quick Decision Table
-
-| Question | Yes → | No → |
+| You need | Edit these files | Notes |
 |---|---|---|
-| Is it sensitive (password, token, key)? | Secret file | Keep going |
-| Is it only needed in dev / would expose internals in prod? | Dev-only env var + `compose.dev.yaml` | Keep going |
-| Does prod need it and is a placeholder safe to commit? | `DEFAULT_ENV_VARS` + `.env.example` | Re-examine |
+| Shared non-sensitive env var used in dev and prod | `.env.example`, `make/setup.mk`, maybe `compose.dev.yaml` and `compose.prod.yaml` | put placeholder in `.env.example`, default in `DEFAULT_ENV_VARS` |
+| Dev-only env var | `make/setup.mk`, `compose.dev.yaml` | add to `DEV_ONLY_ENV_VARS`, then pass to the right service in dev compose |
+| Secret file mounted into container | `make/setup.mk`, `compose.yaml` | add to `DEFAULT_SECRETS`, `REQUIRED_FILES`, top-level `secrets`, and service `secrets:` block |
+| Backend code needs secret as `process.env.X` | `backend/docker-entrypoint.sh` too | read `/run/secrets/<name>` and export it before app start |
 
----
+| Current project pattern | Real file |
+|---|---|
+| generated env defaults | `make/setup.mk` |
+| generated secret files | `make/setup.mk` |
+| shared secret declarations | `compose.yaml` |
+| dev service env injection | `compose.dev.yaml` |
+| prod service env injection | `compose.prod.yaml` |
+| backend runtime export from secrets | `backend/docker-entrypoint.sh` |
+
+## Examples
+
+```text
+Goal: add GOOGLE_CLIENT_ID as a shared non-sensitive env var
+1. Add placeholder to .env.example
+2. Add default to DEFAULT_ENV_VARS in make/setup.mk if you want one
+3. Pass it to backend in compose.dev.yaml and compose.prod.yaml
+4. Read process.env.GOOGLE_CLIENT_ID in backend code
+```
+
+```text
+Goal: add GOOGLE_CLIENT_SECRET as a secret file
+1. Add google_client_secret.txt=changeme to DEFAULT_SECRETS in make/setup.mk
+2. Add $(SECRETS_DIR)google_client_secret.txt to REQUIRED_FILES
+3. Add secret declaration to compose.yaml
+4. Mount that secret on backend in compose.yaml
+5. Export GOOGLE_CLIENT_SECRET from backend/docker-entrypoint.sh
+6. Read process.env.GOOGLE_CLIENT_SECRET in backend code
+```
+
+```bash
+rg -n "DEFAULT_ENV_VARS|DEV_ONLY_ENV_VARS|DEFAULT_SECRETS|REQUIRED_FILES" make/setup.mk
+rg -n "secrets:|environment:" compose.yaml compose.dev.yaml compose.prod.yaml
+```

@@ -1,85 +1,65 @@
-# How setup works
+# Initial Setup
 
-The project uses a Makefile-driven setup. Running any build target (`make up`, `make build`, `make no-cache`) automatically checks that all required files exist. If anything is missing it runs the default setup without prompting — the stack cannot start without these files so there is nothing to decide.
+## TL;DR
 
-Running `make setup` directly gives you the same flow on demand. Use it to reconfigure `DOMAIN` or reload credentials at any time.
+- Fresh clone, dev:
+  - `make setup`
+  - fill 42 OAuth values in `.env`
+  - `make up`
+  - open `http://<DOMAIN>:1024`
+- Fresh clone, prod:
+  - `make setup`
+  - switch OAuth URLs in `.env` to `https://<DOMAIN>:8443/...`
+  - `make prod`
+  - open `https://<DOMAIN>:8443`
+- Files created by `make setup` come from `make/setup.mk`
 
----
+## Technical Contract
 
-## Dev setup — fresh clone
+| Step | Real file | What happens |
+|---|---|---|
+| Generate local config | `make/setup.mk` | Creates `.env` and `secrets/*` if missing |
+| Shared defaults | `.env.example` + `make/setup.mk` | `.env.example` is copied, then defaults are replaced |
+| Dev-only values | `make/setup.mk` `DEV_ONLY_ENV_VARS` | Prepended to `.env` |
+| Secret files | `make/setup.mk` `DEFAULT_SECRETS` | `secrets/backend_pw.txt`, `secrets/postgres_root_pw.txt`, `secrets/jwt_secret.txt`, `secrets/database_url.txt` |
+| LAN prompt | `make/setup.mk` | Replaces `DOMAIN` with your LAN IP if you answer `y` |
 
-### 1. Run setup
+| Generated file | Current default after `make setup` |
+|---|---|
+| `.env` | contains `BACKEND_PW`, `JWT_SECRET`, `DOMAIN`, `POSTGRES_VERSION`, `POSTGRES_DB`, `POSTGRES_USER`, `BACKEND_USER`, `FORTYTWO_*` placeholders |
+| `secrets/backend_pw.txt` | `changeme` |
+| `secrets/postgres_root_pw.txt` | `changeme` |
+| `secrets/jwt_secret.txt` | `jwt-changeme` |
+| `secrets/database_url.txt` | `postgresql://backend_user:changeme@db:5432/transcendence?schema=public` |
+
+| Mode | Values you must fix manually in `.env` |
+|---|---|
+| Dev | `FORTYTWO_CLIENT_ID`, `FORTYTWO_CLIENT_SECRET` |
+| Dev with custom `DOMAIN` | `FORTYTWO_REDIRECT_URI`, `FRONTEND_OAUTH_SUCCESS_URL`, `VITE_OAUTH_42_START_URL` |
+| Prod | same 42 values, but URLs must use `https://<DOMAIN>:8443/...` |
+
+## Examples
 
 ```bash
 make setup
 ```
 
-This will:
-- Create `.env` from `.env.example` with safe defaults
-- Create all required secret files in `secrets/`
-- Ask whether you want to configure for local LAN access — enter `y` to use your machine's LAN IP as `DOMAIN`, or `n` to keep the default `127.0.0.1`
-
-### 2. Add your 42 OAuth credentials
-
-Open `.env` and fill in your credentials from [api.intra.42.fr](https://api.intra.42.fr):
-
-```bash
-FORTYTWO_CLIENT_ID=your-uid-here
-FORTYTWO_CLIENT_SECRET=your-secret-here
+```env
+FORTYTWO_CLIENT_ID=your-42-client-id
+FORTYTWO_CLIENT_SECRET=your-42-client-secret
+FORTYTWO_REDIRECT_URI=http://127.0.0.1:1024/api/auth/42/callback
+FRONTEND_OAUTH_SUCCESS_URL=http://127.0.0.1:1024/
+VITE_OAUTH_42_START_URL=http://127.0.0.1:1024/api/auth/42
 ```
-
-`make setup` copies the OAuth redirect URLs from `.env.example` as-is (`http://localhost:1024/...`).
-For the OAuth flow to work, these **must match exactly** what is registered in your 42 API app.
-
-> **Coming soon:** `make setup` will auto-compute the correct redirect URLs from your `DOMAIN`.
-> For now, if you changed `DOMAIN` (e.g. to a LAN IP), update the three `FORTYTWO_*` URL vars in `.env` to match, and register the new URL in your 42 app.
-> Multiple redirect URIs are allowed on a single 42 app — register one per IP/domain you use.
-
-### 3. Start the stack
 
 ```bash
 make up
+curl -I http://127.0.0.1:1024
+curl -I http://127.0.0.1:1024/api/api-docs
 ```
 
-The app is available at `http://<DOMAIN>:1024`.
-
----
-
-## Prod setup — fresh clone
-
-### 1. Run setup
-
-```bash
-make setup
+```env
+FORTYTWO_REDIRECT_URI=https://127.0.0.1:8443/api/auth/42/callback
+FRONTEND_OAUTH_SUCCESS_URL=https://127.0.0.1:8443/
+VITE_OAUTH_42_START_URL=https://127.0.0.1:8443/api/auth/42
 ```
-
-When prompted for LAN setup, enter `y` to use your machine's LAN IP as `DOMAIN`, or `n` to keep the default `127.0.0.1`
-
-### 2. Update OAuth URLs for HTTPS
-
-`make setup` copies dev-default URLs (`http://localhost:1024/...`). For prod, update the three OAuth URL vars in `.env` to use HTTPS and port 8443:
-
-```bash
-FORTYTWO_REDIRECT_URI=https://<DOMAIN>:8443/api/auth/42/callback
-FRONTEND_OAUTH_SUCCESS_URL=https://<DOMAIN>:8443/
-VITE_OAUTH_42_START_URL=https://<DOMAIN>:8443/api/auth/42
-```
-
-> **Coming soon:** `make p-setup` will handle this automatically.
-
-### 3. Add your 42 OAuth credentials
-
-Same as dev — fill in `FORTYTWO_CLIENT_ID` and `FORTYTWO_CLIENT_SECRET` in `.env`.
-Register the `https://` redirect URI in your 42 app if you haven't already.
->**Coming soon:** `make p-setup` will automatically grab these from `docs/oauth-credentials.conf` and generate the necessary secrets instead of passing them as environment variables.
-
-### 4. Start the stack
-
-```bash
-make prod
-```
-
-The app is available at `https://<DOMAIN>:8443`.
-The proxy generates a self-signed TLS cert at build time using `DOMAIN`. Browsers will warn on first visit — expected for a self-signed cert.
-
----

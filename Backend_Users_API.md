@@ -1,176 +1,66 @@
 # Backend Users API
 
-## 1. Introduction
+## TL;DR
 
-This document describes the **Users API** of the backend.
+- Real users routes from `backend/src/users/users.controller.ts`:
+  - `GET /api/users/leaderboard?sortBy=wins|xp`
+  - `GET /api/users`
+  - `GET /api/users/:id`
+  - `PATCH /api/users/:id`
+- There is no `POST /api/users` route in the current backend
+- All users routes are protected because `JwtAuthGuard` is global in `backend/src/app.module.ts`
+- Allowed `PATCH` fields from `backend/src/users/dto/update-user.dto.ts`:
+  - `username`
+  - `bio`
+  - `avatar`
+- Important gap:
+  - frontend calls `GET /api/users/:id/history`
+  - backend does not expose that route today
 
-It originally focused on database integration and CRUD operations, but it has now been updated to reflect the **current authentication-based architecture**.
+## Technical Contract
 
----
+| Route | Method | Auth | Params / body | Real file | Response shape |
+|---|---|---|---|---|---|
+| `/api/users/leaderboard?sortBy=wins|xp` | `GET` | JWT cookie required | optional `sortBy` query | `backend/src/users/users.controller.ts` | array of `{ id, username, xp, wins }` |
+| `/api/users` | `GET` | JWT cookie required | none | `backend/src/users/users.controller.ts` | array of safe user objects |
+| `/api/users/:id` | `GET` | JWT cookie required | numeric `id` | `backend/src/users/users.controller.ts` | one safe user object |
+| `/api/users/:id` | `PATCH` | JWT cookie required | `username?`, `bio?`, `avatar?` | `backend/src/users/users.controller.ts` | updated safe user object |
 
-## 2. What was implemented
+| Safe user fields | Real source |
+|---|---|
+| `id`, `email`, `username`, `bio`, `avatar`, `wins`, `losses`, `draws` | `safeUserSelect` in `backend/src/users/users.service.ts` |
 
-### Database integration
-
-- Integrated Prisma with PostgreSQL
-- Added `PrismaService`
-- Connected backend to DB via Docker network
-- Added init script with restricted DB user
-
----
-
-### Backend architecture
-
-- Replaced mock data with real DB queries
-- Implemented `UsersService`
-- Added `User` model in Prisma
-- Supported operations:
-  - `findMany`
-  - `findUnique`
-  - `create`
-  - `update`
-
----
-
-### Validation and DTOs
-
-- `CreateUserDto`
-- `UpdateUserDto`
-- Global `ValidationPipe`:
-
-```
-whitelist: true
-forbidNonWhitelisted: true
-transform: true
-```
-
----
-
-### Error handling
-
-- 400 → invalid input
-- 404 → user not found
-- 409 → duplicate username
-
-Mapped Prisma `P2002` → `ConflictException`
-
----
-
-### Docker & startup
-
-- PostgreSQL healthcheck
-- `DATABASE_URL` uses `db` hostname
-- Prisma client generated at startup
-- `prisma db push` for initialization
-
----
-
-## 3. Authentication Context (Updated)
-
-⚠️ IMPORTANT: The Users API is now integrated with the authentication system.
-
-- JWT is stored in an **HttpOnly cookie**
-- Authentication is enforced using `JwtAuthGuard`
-- Requests without valid authentication may return **401 Unauthorized**
+| Known mismatch | Real source |
+|---|---|
+| `frontend/src/services/userService.ts` calls `users/:id/history` | frontend only |
+| `backend/src/users/users.controller.ts` has no `:id/history` route | backend only |
+| `backend/src/modules/game/matches.service.ts` already has `getFinishedGamesHistory(userId)` | service exists but is not wired to HTTP |
 
 ```mermaid
 flowchart LR
-	client --> cookie["HttpOnly Cookie"]
-	cookie --> guard["JwtAuthGuard"]
-	guard --> controller["UsersController"]
-	controller --> service["UsersService"]
+    Client --> Proxy["/api/users/*"]
+    Proxy --> Guard["JwtAuthGuard"]
+    Guard --> UsersController
+    UsersController --> UsersService
+    UsersService --> Prisma
 ```
 
----
+## Examples
 
-## 4. Current Endpoints
-
-### Get all users
-
-`GET /api/users`
-
-- Returns list of users
-- May require authentication depending on route configuration
-
----
-
-### Get one user
-
-`GET /api/users/:id`
-
-- Returns user by ID
-- 400 → invalid id
-- 404 → not found
-
----
-
-### Create user
-
-`POST /api/users`
-
-- Creates a new user
-- Validated by DTO
-- 409 → duplicate username/email
-
----
-
-### Update user
-
-`PATCH /api/users/:id`
-
-- Updates user fields
-- Only allowed fields are accepted (whitelist)
-
----
-
-## 5. Request Flow (Updated)
-
-```mermaid
-sequenceDiagram
-	participant C as Client
-	participant G as JwtAuthGuard
-	participant CTRL as UsersController
-	participant S as UsersService
-	participant DB as Database
-
-	C->>G: Request /api/users
-	G->>G: Validate JWT (cookie)
-	G-->>CTRL: Allow request
-	CTRL->>S: Call service
-	S->>DB: Query
-	DB-->>S: Result
-	S-->>CTRL: Data
-	CTRL-->>C: Response
+```bash
+curl -i -c cookies.txt -X POST http://127.0.0.1:1024/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"nico@example.com","password":"secret123"}'
 ```
 
----
+```bash
+curl -i -b cookies.txt http://127.0.0.1:1024/api/users
+curl -i -b cookies.txt http://127.0.0.1:1024/api/users/1
+curl -i -b cookies.txt "http://127.0.0.1:1024/api/users/leaderboard?sortBy=xp"
+```
 
-## 6. Design Notes
-
-- Users API is now part of a **secured backend**
-- Auth logic is handled by guards, not controllers
-- DTO validation ensures safe input
-- Prisma ensures structured DB access
-
----
-
-## 7. Sources
-
-### NestJS
-- Controllers: https://docs.nestjs.com/controllers
-- Providers: https://docs.nestjs.com/providers
-- Validation: https://docs.nestjs.com/techniques/validation
-
-### Prisma
-- https://www.prisma.io/docs
-
-### HTTP
-- MDN HTTP: https://developer.mozilla.org/en-US/docs/Web/HTTP/Overview
-
----
-
-## 8. Notes on Sources
-
-- NestJS docs were used for controllers, services, and validation.
-- Prisma docs were used for DB integration.
-- HTTP docs used for correct API behavior.
+```bash
+curl -i -b cookies.txt -X PATCH http://127.0.0.1:1024/api/users/1 \
+  -H "Content-Type: application/json" \
+  -d '{"username":"nico_2","bio":"updated bio","avatar":"/default.png"}'
+```

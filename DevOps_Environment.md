@@ -1,243 +1,70 @@
 # DevOps & Environment
 
-## 1. Introduction
+## TL;DR
 
-This document explains how the project is run, configured, and deployed.
+- Use Make targets, not raw `docker compose` commands, unless you know exactly which files to combine
+- Dev stack:
+  - `make up`
+  - `compose.yaml` + `compose.dev.yaml`
+  - proxy port `1024`
+- Prod stack:
+  - `make prod`
+  - `compose.yaml` + `compose.prod.yaml`
+  - proxy ports `8080` and `8443`
+- Backend runtime secrets:
+  - `backend/docker-entrypoint.sh` exports `DATABASE_URL` from `/run/secrets/database_url`
+  - `backend/docker-entrypoint.sh` exports `JWT_SECRET` from `/run/secrets/jwt_secret`
+- DB bootstrap:
+  - `database/init.sh` creates `BACKEND_USER` and grants schema permissions
 
-It focuses on:
-
-- Docker-based infrastructure
-- nginx reverse proxy behavior
-- environment variables
-- development vs production differences
-
-This is important for understanding how the backend behaves outside of code.
-
----
-
-## 2. Infrastructure Overview
+## Technical Contract
 
 ```mermaid
 flowchart LR
-	client["Client"] --> nginx["nginx"]
-	nginx --> frontend["Frontend (React)"]
-	nginx --> backend["Backend (NestJS)"]
-	backend --> db[("PostgreSQL")]
+    Browser --> Proxy["proxy container"]
+    Proxy --> Frontend["frontend container"]
+    Proxy --> Backend["backend container"]
+    Backend --> DB["db container"]
 ```
 
----
+| Concern | Real file | Current behavior |
+|---|---|---|
+| Dev stack | `compose.dev.yaml` | frontend on Vite dev server, proxy host port `1024:80` |
+| Prod stack | `compose.prod.yaml` | proxy ports `8080:80` and `8443:443`, backend `NODE_ENV=production` |
+| Base services | `compose.yaml` | declares `frontend`, `backend`, `proxy`, `db`, networks, secrets |
+| Dev proxy | `proxy/nginx.dev.conf` | `/` -> `frontend:5173`, `/api/` -> `backend:3000`, `/socket.io/` -> `backend:3000` |
+| Prod proxy | `proxy/nginx.conf` | HTTP redirect to HTTPS, `/` -> `frontend:80`, `/api/` -> `backend:3000`, `/socket.io/` -> `backend:3000` |
+| Backend startup | `backend/docker-entrypoint.sh` | loads secrets, runs `npx prisma db push`, then starts NestJS |
+| DB init | `database/init.sh` | creates backend DB user and default privileges |
 
-## 3. Docker Architecture
+| Mode | Browser URL | Proxy port | Frontend target | Cookie mode |
+|---|---|---|---|---|
+| Dev | `http://127.0.0.1:1024` | `1024` | `frontend:5173` | `secure: false` |
+| Prod | `https://<DOMAIN>:8443` | `8443` | `frontend:80` | `secure: true` |
 
-The project runs using Docker Compose.
+| Secret or env | Source | Consumer |
+|---|---|---|
+| `JWT_SECRET` | `secrets/jwt_secret.txt` -> `/run/secrets/jwt_secret` | backend auth + game JWT config |
+| `DATABASE_URL` | `secrets/database_url.txt` -> `/run/secrets/database_url` | `PrismaService` |
+| `FORTYTWO_*` vars | `.env` and compose env blocks | backend OAuth |
+| `DOMAIN` | `.env` | proxy build arg in prod, URLs in docs/setup |
 
-### Services
-
-- frontend
-- backend
-- nginx
-- postgres
-
-### Start the project
+## Examples
 
 ```bash
-docker compose up --build
+make setup
+make up
+make ps
+make logs-back
 ```
 
-### Key idea
-
-- Each service runs in isolation
-- Communication happens via Docker network
-
----
-
-## 4. nginx Reverse Proxy
-
-nginx is responsible for routing:
-
-```mermaid
-flowchart LR
-	client --> nginx
-	nginx --> frontend
-	nginx --> backend
+```bash
+curl -I http://127.0.0.1:1024
+curl -I http://127.0.0.1:1024/api/api-docs
 ```
 
-### Behavior
-
-- `/api/*` → backend
-- everything else → frontend
-
-### Why nginx is used
-
-- separates frontend and backend
-- allows a single entry point
-- prepares for HTTPS in production
-
----
-
-## 5. Environment Variables
-
-Environment variables are stored in:
-
-- `.env`
-- `.env.example`
-
-They control:
-
-- database connection
-- JWT configuration
-- runtime behavior
-
----
-
-## 6. Environment Separation (Important)
-
-The project uses **Docker Compose override files**:
-
-- `compose.yaml` → base configuration
-- `compose.dev.yaml` → development overrides
-- `compose.prod.yaml` → production overrides
-
-### Key Idea
-
-- Same variable names
-- Different values per environment
-- No need to manually switch `.env`
-
-This allows:
-
-- clean separation between environments
-- safer configuration management
-- no manual file editing
-
-
----
-
-## 7. Cookie Security (Important)
-
-Authentication cookies behave differently depending on environment.
-
-### Problem
-
-In development:
-
-```ts
-secure: false
+```bash
+make prod
+curl -I http://127.0.0.1:8080
+curl -Ik https://127.0.0.1:8443
 ```
-
-is required because HTTP is used.
-
----
-
-### Solution
-
-Use environment-based configuration:
-
-```ts
-secure: process.env.NODE_ENV === 'production'
-```
-
----
-
-### Why this matters
-
-| Environment | Cookie Behavior |
-|------------|---------------|
-| development | works over HTTP |
-| production  | requires HTTPS |
-
-This ensures:
-
-- local development works
-- production is secure
-
----
-
-
-## 8. Database Configuration
-
-Database connection is defined via environment variables.
-
-Example:
-
-```env
-DATABASE_URL=postgresql://user:password@db:5432/database
-```
-
----
-
-## 9. Prisma Integration
-
-Prisma reads the database configuration from environment variables.
-
-Flow:
-
-```mermaid
-flowchart LR
-	env[".env"] --> prisma["Prisma"]
-	prisma --> db["PostgreSQL"]
-```
-
----
-
-## 10. Development vs Production
-
-### Development
-
-- HTTP
-- hot reload
-- debug logs
-- insecure cookies allowed
-
-### Production
-
-- HTTPS required
-- secure cookies
-- optimized build
-- stable containers
-
----
-
-## 11. Future Improvements
-
-- HTTPS with SSL certificates
-- CI/CD pipeline
-- automated deployments
-- container health checks
-
----
-
-## 12. Summary
-
-The DevOps layer ensures:
-
-- reproducible environment via Docker
-- clear routing via nginx
-- secure configuration via environment variables
-- safe authentication behavior across environments
-
-This connects infrastructure decisions with backend behavior.
-
----
-
-## 13. Sources
-
-### Docker
-- Docker Docs: https://docs.docker.com/
-
-### Docker Compose
-- Compose Docs: https://docs.docker.com/compose/
-
-### nginx
-- nginx Reverse Proxy: https://docs.nginx.com/nginx/admin-guide/web-server/reverse-proxy/
-
-### Environment Config
-- Twelve-Factor App: https://12factor.net/config
-
----
-
-## 14. Notes on Sources
-
-- Docker and Compose docs used for service orchestration.
-- nginx docs used for routing.
-- Twelve-factor principles used for environment configuration design.

@@ -1,34 +1,58 @@
-## Secrets
+# Current Secrets & Environment Variables
 
-Secret files live in `secrets/` and are mounted into containers at `/run/secrets/<name>`.
+## TL;DR
 
-| File | Used by | Default |
-| --- | --- | --- |
-| `secrets/backend_pw.txt` | Database (backend user password) | `changeme` |
-| `secrets/postgres_root_pw.txt` | Database (superuser password) | `changeme` |
-| `secrets/jwt_secret.txt` | Backend (JWT signing) | `jwt-changeme` |
-| `secrets/database_url.txt` | Backend (Prisma connection string) | `postgresql://backend_user:changeme@db:5432/transcendence?schema=public` |
-| `FORTYTWO_CLIENT_ID` | OAuth 2 | **Coming soon** |
-| `FORTYTWO_CLIENT_SECRET` | OAuth 2 | **Coming soon** |
+- Local config is created by `make setup`
+- Two runtime paths exist:
+  - plain values in `.env`
+  - secret files in `secrets/*`
+- Backend does not read `DATABASE_URL` and `JWT_SECRET` directly from `.env` in the container
+  - `backend/docker-entrypoint.sh` reads `/run/secrets/database_url`
+  - `backend/docker-entrypoint.sh` reads `/run/secrets/jwt_secret`
 
-> **Note:** `make setup` creates all of these with defaults. Change values directly in the files.
+## Technical Contract
 
----
+| Local file | Created by | Used by | Notes |
+|---|---|---|---|
+| `.env` | `make setup` from `make/setup.mk` + `.env.example` | Compose interpolation | shared + dev-only vars |
+| `secrets/backend_pw.txt` | `make setup` | `database/init.sh` through `/run/secrets/backend_pw` | DB user password |
+| `secrets/postgres_root_pw.txt` | `make setup` | Postgres official image through `/run/secrets/postgres_root_pw` | DB superuser password |
+| `secrets/jwt_secret.txt` | `make setup` | `backend/docker-entrypoint.sh` -> `JWT_SECRET` | JWT signing secret |
+| `secrets/database_url.txt` | `make setup` | `backend/docker-entrypoint.sh` -> `DATABASE_URL` | Prisma connection string |
 
-## Environment variables
+| Variable | Current source | Current consumer |
+|---|---|---|
+| `DOMAIN` | `.env` | proxy build args, setup URLs, docs |
+| `POSTGRES_VERSION` | `.env` | `compose.yaml` db image tag |
+| `POSTGRES_DB` | `.env` | db container env |
+| `POSTGRES_USER` | `.env` | db container env |
+| `BACKEND_USER` | `.env` | db container env, `database/init.sh` |
+| `BACKEND_PW` | `.env` dev-only | mostly setup reference; runtime DB password comes from secret file |
+| `JWT_SECRET` | `.env` dev-only | setup reference; runtime backend value comes from secret file export |
+| `FORTYTWO_CLIENT_ID` | `.env` | backend OAuth |
+| `FORTYTWO_CLIENT_SECRET` | `.env` | backend OAuth |
+| `FORTYTWO_REDIRECT_URI` | `.env` | backend OAuth |
+| `FRONTEND_OAUTH_SUCCESS_URL` | `.env` | backend OAuth callback redirect |
+| `VITE_OAUTH_42_START_URL` | `.env` | intended for frontend OAuth button |
 
-| Variable | Description | Set by |
-| --- | --- | --- |
-| `DOMAIN` | Host IP or domain for the stack | `make setup` (LAN prompt) |
-| `POSTGRES_VERSION` | PostgreSQL image tag | `make setup` default |
-| `POSTGRES_DB` | Database name | `make setup` default |
-| `POSTGRES_USER` | Database superuser | `make setup` default |
-| `BACKEND_USER` | Restricted backend user | `make setup` default |
-| `JWT_SECRET` | JWT signing secret (dev only — prod uses secret file) | `make setup` default |
-| `FORTYTWO_CLIENT_ID` | 42 API app UID | Manual |
-| `FORTYTWO_CLIENT_SECRET` | 42 API app secret | Manual |
-| `FORTYTWO_REDIRECT_URI` | OAuth callback URL sent to 42 | Copied from `.env.example` |
-| `FRONTEND_OAUTH_SUCCESS_URL` | Redirect target after successful login | Copied from `.env.example` |
-| `VITE_OAUTH_42_START_URL` | Frontend login button URL | Copied from `.env.example` |
+| Exists in backend code but not wired by setup | Real source |
+|---|---|
+| `GOOGLE_CLIENT_ID` | `backend/src/auth/oauth.controller.ts`, `backend/src/auth/oauth.service.ts` |
+| `GOOGLE_CLIENT_SECRET` | `backend/src/auth/oauth.service.ts` |
+| `GOOGLE_REDIRECT_URI` | `backend/src/auth/oauth.controller.ts`, `backend/src/auth/oauth.service.ts` |
 
----
+## Examples
+
+```bash
+sed -n '1,200p' .env.example
+sed -n '1,220p' make/setup.mk
+```
+
+```bash
+cat secrets/jwt_secret.txt
+cat secrets/database_url.txt
+```
+
+```bash
+rg -n "DATABASE_URL|JWT_SECRET|FORTYTWO_|GOOGLE_" backend docker-entrypoint.sh compose*.yaml backend/src/auth
+```

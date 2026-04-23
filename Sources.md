@@ -1,114 +1,41 @@
 # Sources & References
 
-## Introduction
+## TL;DR
 
-This document aggregates all sources used across the project.
+- Use this page to map project topics to the real repo files and the official docs that match them
+- Read the repo file first, then the external reference if you need framework behavior
 
-Each module also includes its own sources section, but this page provides a **global index** of references used throughout the backend and overall system design.
+## Technical Contract
 
----
+| Topic | Read this repo file first | Then check this external source |
+|---|---|---|
+| NestJS app wiring | `backend/src/app.module.ts`, `backend/src/main.ts` | https://docs.nestjs.com/ |
+| JWT guard and auth routes | `backend/src/auth/jwt-auth.guard.ts`, `backend/src/auth/auth.controller.ts` | https://docs.nestjs.com/security/authentication |
+| OAuth flow | `backend/src/auth/oauth.controller.ts`, `backend/src/auth/oauth.service.ts` | https://api.intra.42.fr/apidoc/guides/web_application_flow |
+| Prisma schema | `backend/prisma/schema.prisma` | https://www.prisma.io/docs |
+| Prisma Postgres adapter | `backend/src/prisma/prisma.service.ts` | https://www.prisma.io/docs/orm/overview/databases/postgresql |
+| Reverse proxy routing | `proxy/nginx.dev.conf`, `proxy/nginx.conf` | https://docs.nginx.com/nginx/admin-guide/web-server/reverse-proxy/ |
+| React routing | `frontend/src/App.tsx` | https://reactrouter.com/ |
+| React forms | `frontend/src/components/auth/AuthForm.tsx` | https://react-hook-form.com/ |
+| i18n | `frontend/src/i18n/config.ts` | https://www.i18next.com/ |
+| Socket.IO client | `frontend/src/pages/Game.tsx`, `frontend/src/Store/gameStore.ts` | https://socket.io/docs/v4/client-api/ |
 
-## Authentication
+| Topic with current project gap | Real repo file |
+|---|---|
+| frontend history route expected but missing in backend | `frontend/src/services/userService.ts`, `backend/src/users/users.controller.ts` |
+| sidebar links with no mounted route | `frontend/src/components/layout/Sidebar.tsx`, `frontend/src/App.tsx` |
+| Google OAuth code exists but setup files do not wire env vars | `backend/src/auth/oauth.controller.ts`, `compose*.yaml`, `.env.example` |
 
-### JWT
-- RFC 7519 (JSON Web Token): https://datatracker.ietf.org/doc/html/rfc7519
-- Auth0 JWT Guide: https://auth0.com/docs/secure/tokens/json-web-tokens
+## Examples
 
-### OAuth 2.0
-- RFC 6749 (OAuth 2.0): https://datatracker.ietf.org/doc/html/rfc6749
-- 42 API OAuth Flow: https://api.intra.42.fr/apidoc/guides/web_application_flow
+```bash
+rg -n "APP_GUARD|JwtAuthGuard" backend/src/app.module.ts backend/src/auth/jwt-auth.guard.ts
+```
 
-### NestJS Authentication
-- https://docs.nestjs.com/security/authentication
-- https://docs.nestjs.com/guards
+```bash
+rg -n "Route path|Dashboard" frontend/src/App.tsx frontend/src/components/layout/Dashboard.tsx
+```
 
-### Password Security
-- bcrypt (npm): https://www.npmjs.com/package/bcrypt
-- OWASP Password Storage: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
-
-### Cookies / HTTP
-- MDN Cookies: https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies
-- Set-Cookie Header: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie
-
----
-
-## Backend Architecture
-
-### NestJS Core
-- https://docs.nestjs.com/first-steps
-- https://docs.nestjs.com/controllers
-- https://docs.nestjs.com/providers
-
-### Request Lifecycle & Guards
-- https://docs.nestjs.com/guards
-- https://docs.nestjs.com/fundamentals/execution-context
-
-### Validation (DTO / Pipes)
-- https://docs.nestjs.com/techniques/validation
-
-### General Architecture
-- Layered Architecture (Martin Fowler): https://martinfowler.com/bliki/LayeredArchitecture.html
-
----
-
-## API Design
-
-### HTTP & REST
-- MDN HTTP Overview: https://developer.mozilla.org/en-US/docs/Web/HTTP/Overview
-- Microsoft REST API Design: https://learn.microsoft.com/en-us/azure/architecture/best-practices/api-design
-
-### Swagger / OpenAPI
-- NestJS Swagger: https://docs.nestjs.com/openapi/introduction
-- OpenAPI Spec: https://swagger.io/specification/
-
-### API Testing (curl)
-- curl man page: https://curl.se/docs/manpage.html
-
----
-
-## Database
-
-### PostgreSQL
-- https://www.postgresql.org/docs/
-
-### Prisma
-- https://www.prisma.io/docs
-
-### Database Design
-- https://learn.microsoft.com/en-us/office/troubleshoot/access/database-design-basics
-
----
-
-## DevOps & Infrastructure
-
-### Docker
-- https://docs.docker.com/
-
-### Docker Compose
-- https://docs.docker.com/compose/
-
-### nginx
-- https://docs.nginx.com/nginx/admin-guide/web-server/reverse-proxy/
-
-### Configuration Principles
-- Twelve-Factor App: https://12factor.net/config
-
----
-
-## Notes
-
-- Sources are grouped by system (auth, backend, API, database, DevOps)
-- Each wiki page references a subset of these sources locally
-- This page provides a global view for evaluation and traceability
-
----
-
-## Future Contributions
-
-Team members can extend this file by adding:
-
-- frontend documentation sources
-- game logic references
-- websocket / real-time architecture sources
-
-This ensures the documentation evolves alongside the project.
+```bash
+rg -n "prisma|Pool|PrismaPg" backend/src/prisma/prisma.service.ts backend/prisma/schema.prisma
+```

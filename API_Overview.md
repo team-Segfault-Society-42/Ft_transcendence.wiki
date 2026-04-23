@@ -1,278 +1,63 @@
 # API Overview
 
-## 1. Introduction
+## TL;DR
 
-This document provides an overview of the backend API surface.
+- Browser-facing API prefix is always `/api/...`
+- `proxy/nginx*.conf` strips `/api/` before forwarding to NestJS
+- Auth is global because `JwtAuthGuard` is registered in `backend/src/app.module.ts`
+- Public HTTP routes are only the ones marked `@Public()` in `backend/src/auth/*.ts`
+- Current REST routes are real routes from the code below, not guesses
 
-It describes:
-
-- how API routes are structured
-- how requests are routed through nginx
-- how authentication affects endpoints
-- how to reason about protected vs public routes
-
-This is a **high-level API map**, not a replacement for Swagger or detailed endpoint specs.
-
----
-
-## 2. Base Routing
-
-All backend routes are exposed under the `/api` prefix.
+## Technical Contract
 
 ```mermaid
 flowchart LR
-	client["Client"] --> nginx["nginx"]
-	nginx --> api["/api/*"]
-	api --> backend["NestJS Backend"]
+    Browser["Browser / curl"] --> Proxy["/api/* on nginx"]
+    Proxy --> Nest["NestJS controller path"]
+    Nest --> Service
+    Service --> Prisma
 ```
 
-### Notes
+| Browser route | Method | Auth | Backend file | Notes |
+|---|---|---|---|---|
+| `/api/auth/register` | `POST` | Public | `backend/src/auth/auth.controller.ts` | Create user |
+| `/api/auth/login` | `POST` | Public | `backend/src/auth/auth.controller.ts` | Sets `access_token` cookie |
+| `/api/auth/logout` | `POST` | Public | `backend/src/auth/auth.controller.ts` | Clears `access_token` cookie |
+| `/api/auth/me` | `GET` | JWT cookie required | `backend/src/auth/auth.controller.ts` | Returns current user |
+| `/api/auth/42` | `GET` | Public | `backend/src/auth/oauth.controller.ts` | Start 42 OAuth |
+| `/api/auth/42/callback` | `GET` | Public | `backend/src/auth/oauth.controller.ts` | Validates `state`, sets cookie, redirects |
+| `/api/auth/google` | `GET` | Public | `backend/src/auth/oauth.controller.ts` | Route exists in code |
+| `/api/auth/google/callback` | `GET` | Public | `backend/src/auth/oauth.controller.ts` | Route exists in code |
+| `/api/users/leaderboard?sortBy=wins|xp` | `GET` | JWT cookie required | `backend/src/users/users.controller.ts` | Top 10 users |
+| `/api/users` | `GET` | JWT cookie required | `backend/src/users/users.controller.ts` | Safe user list |
+| `/api/users/:id` | `GET` | JWT cookie required | `backend/src/users/users.controller.ts` | Safe user by numeric id |
+| `/api/users/:id` | `PATCH` | JWT cookie required | `backend/src/users/users.controller.ts` | Allowed fields: `username`, `bio`, `avatar` |
+| `/api/game/create` | `POST` | JWT cookie required | `backend/src/modules/game/game.controller.ts` | Returns `{ "gameId": "uuid" }` |
+| `/api/game/:id` | `GET` | JWT cookie required | `backend/src/modules/game/game.controller.ts` | Returns current game state |
+| `/api/game/:id/history` | `GET` | JWT cookie required | `backend/src/modules/game/game.controller.ts` | Returns finished runtime history for one game id |
+| `/api/api-docs` | `GET` | Public | `backend/src/main.ts` | Swagger UI through proxy |
 
-- The frontend never talks directly to the backend container
-- nginx is responsible for routing `/api` to the backend
-- This allows a clean separation between frontend and backend paths
+| Important missing route | Why it matters |
+|---|---|
+| `/api/users/:id/history` | Frontend `userService.getUserHistory()` calls this route, but `backend/src/users/users.controller.ts` does not expose it |
 
----
+## Examples
 
-## 3. API Domains
-
-The API is logically divided into domains:
-
-- Authentication (`/auth`)
-- Users (`/users`)
-- Game (`/game`) — if implemented
-
-```mermaid
-flowchart LR
-	api["/api"] --> auth["/auth"]
-	api --> users["/users"]
-	api --> game["/game"]
+```bash
+curl -i -X POST http://127.0.0.1:1024/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email":"nico@example.com","password":"secret123","username":"nico42"}'
 ```
 
----
-
-## 4. Authentication Routes
-
-### Public Routes
-
-These routes do **not require authentication**:
-
-- `POST /api/auth/register`
-- `POST /api/auth/login`
-- OAuth entry and callback routes
-
-These are typically marked with `@Public()` in the backend.
-
----
-
-### Protected Routes
-
-These routes require a valid JWT:
-
-- `GET /api/auth/me`
-
-Flow:
-
-```mermaid
-sequenceDiagram
-	participant C as Client
-	participant N as nginx
-	participant G as JwtAuthGuard
-	participant CTRL as Controller
-
-	C->>N: GET /api/auth/me
-	N->>G: Forward request
-	G->>G: Validate JWT (cookie)
-	G-->>CTRL: Attach user
-	CTRL-->>C: User data
+```bash
+curl -i -c cookies.txt -X POST http://127.0.0.1:1024/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"nico@example.com","password":"secret123"}'
+curl -i -b cookies.txt http://127.0.0.1:1024/api/auth/me
+curl -i -b cookies.txt "http://127.0.0.1:1024/api/users/leaderboard?sortBy=xp"
 ```
 
----
-
-## 5. User Routes
-
-User-related endpoints:
-
-- `GET /api/users`
-- `GET /api/users/:id`
-- `PATCH /api/users/:id`
-
-### Responsibilities
-
-- retrieving user data
-- updating user profiles
-- exposing safe user information
-
-These routes are typically **protected**, depending on implementation.
-
----
-
-## 6. Game Routes (High-Level)
-
-Game routes depend on implementation stage.
-
-Typical examples:
-
-- `POST /api/game/create`
-- `GET /api/game/:id`
-
-### Purpose
-
-- create game sessions
-- retrieve game state
-- synchronize gameplay
-
-This layer connects frontend gameplay with backend logic.
-
----
-
-## 7. Authentication Behavior in API
-
-The API does **not require manual token handling**.
-
-### Important Concept
-
-- JWT is stored in an HttpOnly cookie
-- Browser automatically sends it
-- Backend guard validates it
-
-```mermaid
-flowchart LR
-	client --> cookie["HttpOnly Cookie"]
-	cookie --> guard["JwtAuthGuard"]
-	guard --> controller["Controller"]
+```bash
+curl -i -b cookies.txt -X POST http://127.0.0.1:1024/api/game/create
+curl -i http://127.0.0.1:1024/api/api-docs
 ```
-
-### Result
-
-- frontend does not manage tokens manually
-- authentication is transparent at request level
-
----
-
-## 8. Request Lifecycle (API Perspective)
-
-```mermaid
-sequenceDiagram
-	participant C as Client
-	participant N as nginx
-	participant G as Guard
-	participant CTRL as Controller
-	participant S as Service
-	participant DB as Database
-
-	C->>N: HTTP request
-	N->>G: Route to backend
-	G->>G: Validate auth (if needed)
-	G-->>CTRL: Pass request
-	CTRL->>S: Execute logic
-	S->>DB: Query
-	DB-->>S: Result
-	S-->>CTRL: Processed data
-	CTRL-->>C: Response
-```
-
----
-
-## 9. Error Handling
-
-Typical HTTP responses:
-
-- 200 → success
-- 400 → bad request
-- 401 → unauthorized
-- 404 → not found
-
-Errors are returned as structured JSON responses.
-
----
-
-## 10. Validation
-
-Incoming requests are validated using DTOs.
-
-This ensures:
-
-- required fields exist
-- data types are correct
-- invalid input is rejected early
-
----
-
-## 11. Swagger Documentation
-
-If enabled, API documentation is available via:
-
-```
-/api/api-docs
-```
-
-Swagger provides:
-
-- endpoint descriptions
-- request/response formats
-- testing interface
-
----
-
-## 12. Design Decisions
-
-### Centralized Authentication
-
-- handled via guard
-- not repeated in controllers
-
-### Route Grouping
-
-- `/auth`, `/users`, `/game`
-- keeps API structured and predictable
-
-### nginx Routing
-
-- separates frontend and backend concerns
-- enables production-ready deployment
-
----
-
-## 13. Summary
-
-The API layer:
-
-- exposes backend functionality via REST endpoints
-- is grouped by domain (auth, users, game)
-- relies on guards for authentication
-- uses nginx for routing
-- integrates with Prisma and PostgreSQL for data
-
-This structure ensures a clean and maintainable interface between frontend and backend.
-
----
-
-## 14. Sources
-
-### HTTP & REST
-- MDN HTTP Overview: https://developer.mozilla.org/en-US/docs/Web/HTTP/Overview
-- REST API Concepts (Microsoft): https://learn.microsoft.com/en-us/azure/architecture/best-practices/api-design
-
-### NestJS Routing & Controllers
-- NestJS Controllers: https://docs.nestjs.com/controllers
-- NestJS Routing: https://docs.nestjs.com/controllers#routing
-
-### Authentication Integration
-- NestJS Guards: https://docs.nestjs.com/guards
-
-### Reverse Proxy (nginx)
-- nginx Reverse Proxy Guide: https://docs.nginx.com/nginx/admin-guide/web-server/reverse-proxy/
-
-### Swagger / OpenAPI
-- NestJS Swagger: https://docs.nestjs.com/openapi/introduction
-- OpenAPI Specification: https://swagger.io/specification/
-
----
-
-## 15. Notes on Sources
-
-- MDN and Microsoft docs were used to define HTTP and REST API structure.
-- NestJS documentation was used for routing, controllers, and guards.
-- nginx documentation was used to understand request routing through a reverse proxy.
-- Swagger/OpenAPI was used for API documentation and testing interface.

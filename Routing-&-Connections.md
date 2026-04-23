@@ -1,32 +1,60 @@
+# Routing & Connections
+
+## TL;DR
+
+- Dev browser URL: `http://127.0.0.1:1024`
+- Prod browser URL: `https://<DOMAIN>:8443`
+- Proxy rules:
+  - `/` -> frontend
+  - `/api/` -> backend, with `/api/` removed before NestJS sees the path
+  - `/socket.io/` -> backend Socket.IO
+- Frontend socket client uses:
+  - `io(window.location.origin, { path: "/socket.io/", transports: ["websocket"], withCredentials: true })`
+
+## Technical Contract
+
 ```mermaid
 flowchart TD
-    User([User / Browser])
+    User([Browser])
+    User --> Proxy["proxy/nginx*.conf"]
+    Proxy --> Frontend["frontend container"]
+    Proxy --> Backend["backend container"]
+    Backend --> Postgres["db container"]
+```
 
-    User -- "HTTP :1024 (dev)<br/>HTTP :8080 / HTTPS :8443 (prod)" --> Nginx
+| Browser path | Real proxy file | Target | Notes |
+|---|---|---|---|
+| `/` | `proxy/nginx.dev.conf`, `proxy/nginx.conf` | frontend | Dev -> `frontend:5173`, Prod -> `frontend:80` |
+| `/api/...` | `proxy/nginx.dev.conf`, `proxy/nginx.conf` | backend | `rewrite ^/api/(.*) /$1 break;` |
+| `/socket.io/` | `proxy/nginx.dev.conf`, `proxy/nginx.conf` | backend | WebSocket upgrade enabled, `proxy_read_timeout 3600` |
 
-    subgraph ClientSide [Docker Network: client-side]
-        direction TB
-        Nginx{NGINX Reverse Proxy}
-        Frontend[React Frontend<br/>Vite dev server]
-    end
+| Network | Defined in | Used by |
+|---|---|---|
+| `client-side` | `compose.yaml` | proxy, frontend, backend |
+| `server-side` | `compose.yaml` | backend, db |
 
-    Backend[NestJS Backend<br/>REST API + Socket.IO<br/>Bridge: client-side & server-side]
+| Current frontend source | Real file | Current behavior |
+|---|---|---|
+| HTTP client | `frontend/src/services/api.ts` | `baseURL: "/api/"`, `withCredentials: true` |
+| Socket client | `frontend/src/pages/Game.tsx` | connects to `window.location.origin` and `path: "/socket.io/"` |
 
-    subgraph ServerSide [Docker Network: server-side]
-        direction TB
-        Postgres[(PostgreSQL Database)]
-    end
+## Examples
 
-    Nginx -->|"Route /<br/>(frontend app)"| Frontend
-    Nginx -->|"Route /api/<br/>rewrite then proxy to backend:3000"| Backend
-    Nginx -->|"Route /socket.io/<br/>WebSocket upgrade to backend:3000"| Backend
-    Backend -->|"Prisma / SQL queries"| Postgres
+```bash
+curl -I http://127.0.0.1:1024
+curl -I http://127.0.0.1:1024/api/api-docs
+```
 
-    style ClientSide fill:transparent,stroke:#6b7280,stroke-width:2px,stroke-dasharray: 5 5
-    style ServerSide fill:transparent,stroke:#6b7280,stroke-width:2px,stroke-dasharray: 5 5
+```ts
+import { io } from "socket.io-client";
 
-    style Nginx fill:transparent,stroke:#f5a623,stroke-width:2px
-    style Frontend fill:transparent,stroke:#61dafb,stroke-width:2px
-    style Backend fill:transparent,stroke:#ea2845,stroke-width:2px
-    style Postgres fill:transparent,stroke:#336791,stroke-width:2px
+const client = io(window.location.origin, {
+  path: "/socket.io/",
+  transports: ["websocket"],
+  withCredentials: true,
+});
+```
+
+```bash
+rg -n "location /api/|location /socket.io/" proxy/nginx.dev.conf proxy/nginx.conf
 ```
