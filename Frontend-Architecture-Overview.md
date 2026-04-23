@@ -89,9 +89,9 @@ This is the route-level UI:
 This is reusable UI and logic :
 
 * `layout/`
--DashboardLayout
--Sidebar
--Footer
+-DashboardLayout 
+-Sidebar 
+-Footer 
 -Topbar
 
 * game components
@@ -99,17 +99,17 @@ This is reusable UI and logic :
 -Square.tsx
 
 * `ui/`
--Avatar
--Button
--FormField
--Input
--Label
--LangageSwitcher
--Level
--Motion
--Sonner
--Card
--Spinner
+-Avatar 
+-Button 
+-FormField 
+-Input 
+-Label 
+-LangageSwitcher 
+-Level 
+-Motion 
+-Sonner 
+-Card 
+-Spinner 
 -Winrate
 
 ### `src/Store`
