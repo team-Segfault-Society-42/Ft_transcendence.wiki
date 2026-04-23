@@ -2,12 +2,19 @@
 
 ## Source of truth
 
-- `userId` comes from the JWT verified by `JwtAuthGuard`
-- the guard stores the payload in `client.data.user`
-- `handleJoinGame`, `handlePlayMove`, and `handleRequestReplay` read `client.data.user.sub`
-- `client.id` is only the current socket address
-- gameplay authority is based on `players.X.ownerUserId` / `players.O.ownerUserId`
-- never trust `client.id` as the player identity
+Think of the JWT cookie as a **hotel key card**. When you connect your socket, the door scanner (`JwtAuthGuard`) reads the card once. If it's valid, it writes your user ID onto the door handle (`client.data.user.sub`) — and from that point on, every action in the room is tied to that ID, not to the physical key you're holding (`client.id`).
+
+This matters in practice:
+- `client.id` changes every time you reconnect (new socket = new card slot).
+- `client.data.user.sub` (your `userId`) stays the same — it's used to reclaim your seat.
+- **Never use `client.id` as player identity.** The server uses `players.X.ownerUserId` / `players.O.ownerUserId`.
+
+| What | Where it lives |
+|---|---|
+| Your user ID | `client.data.user.sub` (filled by `JwtAuthGuard` at handshake) |
+| Your current socket address | `client.id` (changes on every reconnect) |
+| Your seat in the game | `players.X.ownerUserId` or `players.O.ownerUserId` |
+| Play permission check | `getPlayerRoleByUserId(userId)` — not by socket ID |
 
 ## Cycle
 
@@ -105,6 +112,19 @@ flowchart LR
 - the gateway starts a 20s timer
 - if the same `userId` comes back, it reclaims the seat
 - otherwise `finalizeReconnectTimeout()` ends the match as `forfeit` and saves it
+
+During the 20-second reconnect window, the game is still live. Other clients (opponent, spectators) keep receiving `game_updated` events. Here is what they see:
+
+| When | Event | Key field | Value |
+|---|---|---|---|
+| Player disconnects | `game_updated` | `players.X.socketId` (or O) | `null` |
+| Game continues normally | `game_updated` on each move | `status` | `"playing"` |
+| Player reconnects in time | `game_updated` | `players.X.socketId` | new socket ID |
+| 20s expires, no reconnect | `game_updated` | `status` | `"finished"` |
+| 20s expires, no reconnect | `game_updated` | `endReason` | `"forfeit"` |
+| 20s expires, no reconnect | `game_updated` | `winner` | the other player (`"X"` or `"O"`) |
+
+> The disconnected player's `ownerUserId` stays in `players.X.ownerUserId` throughout — their seat is reserved, not wiped.
 
 ## Useful endpoints
 

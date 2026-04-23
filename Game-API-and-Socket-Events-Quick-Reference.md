@@ -1,5 +1,29 @@
 # Game API and Socket Events Quick Reference
 
+## Why Sockets?
+
+Think of it like this:
+- **`fetch` (HTTP)** = SMS: you send a message, wait for a reply, connection drops.
+- **Socket.IO** = phone call: the line stays open. The server can push data to you at any time, without you asking first.
+
+The game board must update for every player and spectator on every move. Polling with `fetch` would be too slow and wastes bandwidth. Sockets push each `game_updated` to everyone in the room instantly.
+
+## Connection
+
+```ts
+import { io } from "socket.io-client";
+
+// Default namespace ("/") — no custom path needed
+// Cookies are sent automatically thanks to withCredentials
+const socket = io(window.location.origin, {
+  transports: ["websocket"],
+  withCredentials: true,
+});
+```
+
+> The JWT is read from the `access_token` cookie at handshake time. You never pass it manually.
+> The guard (`JwtAuthGuard`) rejects the connection if the cookie is missing or expired — you will get a 401 disconnect, not a socket event.
+
 ## Source of truth
 
 - `userId` is read on the server from `client.data.user.sub`
@@ -33,7 +57,7 @@ flowchart LR
 | `GET /api/game/:id/history` | `S->C` | `{ "gameId": "550e8400-e29b-41d4-a716-446655440000", "movesGameHistory": [0,4,1,3,2], "winner": "X", "endReason": "win" }` | Return history only if `status === "finished"`. |
 | `join_game` | `C->S` | `{ "gameId": "550e8400-e29b-41d4-a716-446655440000" }` | Join one room. `userId` comes from the JWT, not from the payload. |
 | `joined_as` | `S->C` | `{ "role": "X" }` | Assigned role: `X`, `O`, or `spectator`. |
-| `game_updated` | `S->C` | `{ "status": "playing", "currentPlayer": "O", "players": { "X": { "socketId": "abc", "ownerUserId": 12 }, "O": { "socketId": "def", "ownerUserId": 42 } }, "spectatCnt": 1 }` | Full state broadcast to the room. |
+| `game_updated` | `S->C` | `{ "board": (null\|"X"\|"O")[][], "status": "waiting"\|"playing"\|"finished", "currentPlayer": "X"\|"O", "winner": null\|"X"\|"O", "endReason": null\|"win"\|"draw"\|"timeout"\|"forfeit", "moveCount": 2, "players": {...}, "scores": {...}, "playerProfiles": {...}, "spectatCnt": 1, ... }` | Full `GameState` spread. **See expanded payload below.** |
 | `play_move` | `C->S` | `{ "gameId": "550e8400-e29b-41d4-a716-446655440000", "r": 1, "c": 2 }` | Try one move. Server validates everything. |
 | `request_replay` | `C->S` | `{ "gameId": "550e8400-e29b-41d4-a716-446655440000" }` | Replay vote after game over. |
 | `game_error` | `S->C` | `{ "message": "It is not your turn" }` | Business error emitted by gateway/service. |
@@ -87,4 +111,47 @@ client.emit("play_move", {
   r,
   c,
 });
+```
+
+## Full `game_updated` Payload
+
+Every `game_updated` event sends the full `GameState` object plus `spectatCnt`.
+This is the exact shape — copy it into your TypeScript types:
+
+```ts
+// board[r][c] — null = empty, "X"/"O" = that player's mark
+// Example: board[1][2] is row 1, column 2
+{
+  board: [
+    [null, "X", null],   // row 0
+    [null, "O", null],   // row 1
+    [null, null, null],  // row 2
+  ],
+
+  status:        "waiting" | "playing" | "finished",
+  currentPlayer: "X" | "O",
+  winner:        "X" | "O" | null,
+  endReason:     "win" | "draw" | "timeout" | "forfeit" | null,
+
+  moveCount:  2,                               // total moves played so far
+  queuIdx:    [{ r: 0, c: 1 }, { r: 1, c: 1 }], // visible moves on board (max 6)
+  toDisapear: -1,                              // index of next cell to vanish (-1 = none)
+  lastMove:   1700000000000,                   // timestamp of last move (ms)
+
+  players: {
+    X: { socketId: "abc123", ownerUserId: 12 }, // socketId is null when disconnected
+    O: { socketId: "def456", ownerUserId: 42 },
+  },
+
+  scores:       { X: 1, O: 0, D: 0 },         // running totals for this session
+  replayVotes:  { X: false, O: false },        // who voted for replay
+
+  playerProfiles: {
+    X: { id: 12, username: "alice", avatar: "/avatars/1.png" },
+    O: { id: 42, username: "bob",   avatar: null }, // null before player joins
+  },
+
+  movesGameHistory: [1, 4],  // flat index of each move: r*3+c
+  spectatCnt: 1,             // number of spectators in the room
+}
 ```

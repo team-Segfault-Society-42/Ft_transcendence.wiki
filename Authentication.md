@@ -26,6 +26,26 @@
 
 ```mermaid
 sequenceDiagram
+    participant User as Browser
+    participant Back as Backend
+    participant API as 42 API
+
+    User->>Back: GET /api/auth/42
+    Back-->>User: 302 Redirect to 42 authorize URL + state cookie
+    User->>API: Login on 42 intranet
+    API-->>User: 302 Redirect to FORTYTWO_REDIRECT_URI?code=...&state=...
+    User->>Back: GET /api/auth/42/callback?code=...&state=...
+    Back->>Back: Validate state cookie (CSRF check)
+    Back->>API: POST /oauth/token (exchange code for access_token)
+    API-->>Back: access_token
+    Back->>API: GET /v2/me (fetch user profile)
+    API-->>Back: 42 user data
+    Back->>Back: Create or find user in DB, sign JWT
+    Back-->>User: Set-Cookie: access_token (httpOnly) + 302 to FRONTEND_OAUTH_SUCCESS_URL
+```
+
+```mermaid
+sequenceDiagram
     participant Client
     participant Proxy
     participant AuthController
@@ -45,7 +65,7 @@ sequenceDiagram
 | `/api/auth/register` | `POST` | Public | `email`, `password`, `username`, optional `bio`, optional `avatar` | `backend/src/auth/auth.controller.ts` | Returns safe user object |
 | `/api/auth/login` | `POST` | Public | `email`, `password` | `backend/src/auth/auth.controller.ts` | Returns `{ "message": "Login successful" }` and sets cookie |
 | `/api/auth/logout` | `POST` | Public | none | `backend/src/auth/auth.controller.ts` | Returns `{ "message": "Logout successful" }` and clears cookie |
-| `/api/auth/me` | `GET` | JWT cookie required | none | `backend/src/auth/auth.controller.ts` | Returns current user |
+| `/api/auth/me` | `GET` | JWT cookie required | none | `backend/src/auth/auth.controller.ts` | Returns current user: `{ "id": 1, "email": "nico@example.com", "username": "nico42", "bio": "hello", "avatar": "/default.png", "wins": 3, "losses": 1, "draws": 0 }` |
 | `/api/auth/42` | `GET` | Public | none | `backend/src/auth/oauth.controller.ts` | Redirect to 42 |
 | `/api/auth/42/callback` | `GET` | Public | query `code`, `state` | `backend/src/auth/oauth.controller.ts` | Validates state cookie, sets `access_token`, redirects |
 | `/api/auth/google` | `GET` | Public | none | `backend/src/auth/oauth.controller.ts` | Redirect to Google if env exists |

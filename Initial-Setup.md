@@ -14,6 +14,17 @@
   - open `https://<DOMAIN>:8443`
 - Files created by `make setup` come from `make/setup.mk`
 
+```mermaid
+flowchart LR
+    A[git clone] --> B[make setup]
+    B --> C[Fill .env\nFORTYTWO_CLIENT_ID\nFORTYTWO_CLIENT_SECRET]
+    C --> D[make up]
+    D --> E[open browser\nhttp://DOMAIN:1024]
+```
+
+> Get your 42 OAuth credentials at: **https://profile.intra.42.fr/oauth/applications**
+> Create a new application, set the redirect URI to `http://127.0.0.1:1024/api/auth/42/callback`.
+
 ## Technical Contract
 
 | Step | Real file | What happens |
