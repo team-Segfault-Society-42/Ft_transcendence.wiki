@@ -16,7 +16,7 @@ This page explains how the frontend currently handles:
 
 ## Current Auth Flow
 
-The frontend auth flow is simple and cookie-based.
+The frontend auth flow is cookie-based and centered around the loayout.
 
 ### On app load
 
@@ -39,7 +39,7 @@ If it fails for another reason:
 
 ### On signup
 
-`SignupModal`:
+Handled by `AuthModal` (signup mode):  
 
 * validates the form with `zod`
 * calls `createUser()`
@@ -49,7 +49,7 @@ If it fails for another reason:
 
 ### On login
 
-`LoginModal`:
+Handled by `AuthModal` (login mode):  
 
 * validates the form with `zod`
 * calls `userLogin()`
@@ -57,29 +57,31 @@ If it fails for another reason:
 * shows a success toast
 * triggers `onLoginSuccess()`
 
-Then `onLoginSuccess()` reloads the current user with `getMe()`.
+Then :
+-`onLoginSuccess()` reloads the current user with `getMe()`  
+-user state is refreshed in DashboardLayout
+-UI updates automatically
 
 ### On logout
 
-`MainLayout` calls `userLogout()`:
+`DashboardLayout` calls `userLogout()`:
 
-* user state is cleared
-* a toast is shown
-* the app navigates back to `/`
+* calls `userLogout()`  
+* clears user state  
+* shows toast  
+* redirects to `/`
 
 ---
 
 ## Current User Ownership
 
-Today the current user lives in `MainLayout`.
+Today the current user lives in `DashboardLayout`.
 
 This is simple and works for the current size of the project, but it also means:
 
 * there is no dedicated auth provider
 * there is no global user store
 * pages that need the current user depend on outlet context
-
-This is acceptable for a school project, but it is a known scaling limit.
 
 ---
 
@@ -88,20 +90,17 @@ This is acceptable for a school project, but it is a known scaling limit.
 `Profile.tsx` currently supports:
 
 * showing username
-* showing avatar URL
+* showing avatar placeholder
 * showing wins and losses
-* computing winrate on the frontend
+* showing winrate
+* showing levelbar
 * editing username
 * editing bio
-
-The profile page is currently basic but functional.
 
 What it does not do yet:
 
 * avatar upload flow
 * public profile browsing
-* detailed match history
-* ranking or leaderboard display
 * protected redirect if no user is connected
 
 ---
@@ -124,8 +123,7 @@ Current exported calls:
 * `createUser(data)`
 * `getUser(id)`
 * `updateUser(id, data)`
-
-This is enough for the current auth/profile feature set.
+* `getuserHistory`
 
 ---
 
@@ -176,8 +174,9 @@ So the i18n system exists, but the dictionary coverage still needs cleanup.
 ## What Works Well Today
 
 * auth flow is easy to follow
+* centralized user loading
+* reusable UI component system
 * form validation is understandable
-* current-user loading is centralized enough for the current app size
 * translations are already wired into the app shell
 * cookie-based auth already fits the backend API shape
 
@@ -187,10 +186,8 @@ So the i18n system exists, but the dictionary coverage still needs cleanup.
 
 On the frontend side, these features are not implemented yet:
 
-* OAuth login UI
 * 2FA UI
 * avatar upload UI
-* proper route protection
 * full profile history/statistics views
 * friends/chat/social UI
 
