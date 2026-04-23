@@ -21,7 +21,7 @@ The frontend currently uses:
 * Axios
 * Tailwind CSS v4
 * i18next / react-i18next
-* shadcn-style UI primitives with Radix-based components
+* Custom UI system
 
 ---
 
@@ -64,8 +64,8 @@ The entry point is simple:
 1. `main.tsx` loads global CSS and i18n config.
 2. `BrowserRouter` wraps the application.
 3. `App.tsx` defines the routes.
-4. `MainLayout` provides the shared frame:
-   header, footer, auth modals, and current-user loading.
+4. `DashboardLayout` provides the shared frame:
+   sidebar, footer, auth modals, and current-user loading.
 5. Each page handles its own screen-specific behavior.
 
 ---
@@ -79,16 +79,38 @@ This is the route-level UI:
 * `Home.tsx`
 * `Game.tsx`
 * `Profile.tsx`
+* `History.tsx`
+* `Leaderboard.tsx`
 * `Privacy.tsx`
 * `Terms.tsx`
 
 ### `src/components`
 
-This is reusable or shared UI:
+This is reusable UI and logic :
 
-* `layout/` for app chrome and auth modals
-* game display pieces like `Board.tsx` and `Square.tsx`
-* `ui/` for shared low-level components
+* `layout/`
+-DashboardLayout
+-Sidebar
+-Footer
+-Topbar
+
+* game components
+-Board.tsx
+-Square.tsx
+
+* `ui/`
+-Avatar
+-Button
+-FormField
+-Input
+-Label
+-LangageSwitcher
+-Level
+-Motion
+-Sonner
+-Card
+-Spinner
+-Winrate
 
 ### `src/Store`
 
@@ -102,13 +124,14 @@ This contains HTTP service helpers.
 
 Right now the main service layer is `userService.ts`.
 
-### `src/i18n`
+### `src/i18n` : Internationalization
 
-This contains the translation setup and JSON dictionaries:
+This contains the translation setup :
 
-* English
-* French
-* Spanish
+* config.ts
+* en.json
+* fr.json
+* es.json
 
 ### `src/type`
 
