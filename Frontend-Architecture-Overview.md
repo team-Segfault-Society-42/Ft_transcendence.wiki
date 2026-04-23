@@ -32,7 +32,7 @@ flowchart TD
     A[main.tsx]
     B[BrowserRouter]
     C[App.tsx]
-    D[MainLayout]
+    D[Dashboard]
     E[Pages]
     F[Header / Footer]
     G[Home]
@@ -122,7 +122,7 @@ Today, Zustand is used only for game-related state, not for the whole app.
 
 This contains HTTP service helpers.
 
-Right now the main service layer is `userService.ts`.
+The shared HTTP entry points today are `api.ts`, `userService.ts`, and `gameApi.ts`.
 
 ### `src/i18n` : Internationalization
 
@@ -143,7 +143,7 @@ This contains shared frontend types for the game state.
 
 ### Layout-centered user loading
 
-The current logged-in user is loaded in `MainLayout`, then passed down through `Outlet` context.
+The current logged-in user is loaded in the shared dashboard layout, then passed down through `Outlet` context.
 
 That means:
 
@@ -189,7 +189,7 @@ But also:
 
 * some logic is duplicated across pages and components
 * auth state is not centralized in a dedicated provider
-* API configuration is hardcoded instead of environment-based
+* API calls are centralized through a shared axios client
 * the app is still closer to a working prototype than a finished product shell
 
 ---
@@ -202,7 +202,7 @@ These are worth knowing before making changes:
 * `/game` exists, but without a `gameId` it does not provide a full working flow
 * there is no frontend test suite yet
 * there is no route protection system yet
-* there is no unified API config for dev/prod environments yet
+* the frontend assumes proxy-backed `/api/` and `/socket.io/` routes
 
 ---
 

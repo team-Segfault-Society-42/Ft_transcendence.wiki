@@ -21,19 +21,11 @@
 ## Game Module
 
 ### → Start here
-- [Game Module Index](Game-Module-Index)
-- [Where to Start in the Code](Where-to-Start-in-the-Code)
 
 ### → Core architecture
 - [Real-Time Game Flow](Real‐Time-Game-Flow)
-- [Current Gaps & Extensions](Current-State,-Gaps,-and-Extension-Points)
-- [Actionable Architecture Map](The-Actionable-Architecture-Map)
 
 ### → Implementation guides
-- [Identity Bridge](Bridging-Game-Identity-with-Real-Users)
-- [Persistence & Stats](Persistence,-Match-History,-and-Stats)
-- [Three Men's Morris Guide](Design-Guide-for-Three-Men's-Morris)
-- [Vacation Handoff](Vacation-Handoff-Suggested-Work-Order)
 
 ### → Reference
 - [Quick API & Socket Ref](Game-API-and-Socket-Events-Quick-Reference)
@@ -50,8 +42,6 @@
 ## Database
 
 ### → Start here
-- [Database Module Index](Database-Module-Index)
-- [Where to Start in the Database Code](Where-to-Start-in-the-Database-Code)
 
 ### → Core architecture
 - [Database Architecture Overview](Database-Architecture-Overview)
@@ -62,14 +52,12 @@
 - [Database Consistency and Persistence Boundaries](Database-Consistency-and-Persistence-Boundaries)
 
 ### → Current state
-- [Database Current State, Gaps, and Roadmap](Database-Current-State,-Gaps,-and-Roadmap)
 
 ---
 
 ## Frontend
 
 ### → Start here
-- [Frontend Module Index](Frontend-Module-Index)
 
 ### → Core architecture
 - [Frontend Architecture Overview](Frontend-Architecture-Overview)
@@ -80,7 +68,6 @@
 - [Frontend Auth, User, i18n, and API Layer](Frontend-Auth,-User,-i18n,-and-API-Layer)
 
 ### → Current state
-- [Frontend Current State, Missing Pieces, and Planned Next Steps](Frontend-Current-State,-Missing-Pieces,-and-Planned-Next-Steps)
 
 ---
 
@@ -102,11 +89,8 @@
 
 ## Roadmap
 
-- [Next Steps](Next-Steps)
-
 ---
 
 ## References
 
 - [Sources](Sources)
-- [GitHub Wiki Page Sources](GitHub-Wiki-Page-Sources)

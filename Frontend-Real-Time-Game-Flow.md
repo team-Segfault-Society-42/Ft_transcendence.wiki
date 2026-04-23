@@ -2,28 +2,26 @@
 
 ## Purpose
 
-This page explains how the frontend live game works today.
+This page explains the current frontend live-game flow:
 
-It is the most important page if you want to understand:
-
-* how a game starts from the frontend
-* how the socket connects
-* how state is synchronized
-* how the board decides what to render
+- create a runtime game
+- navigate to `/game/:gameId`
+- open the authenticated socket connection
+- synchronize state through Zustand
+- render the board from server state
 
 ---
 
 ## High-Level Flow
 
-The frontend real-time flow is currently:
-
-1. `Home.tsx` asks the backend to create a game.
-2. The app navigates to `/game/:gameId`.
-3. `Game.tsx` connects to Socket.IO.
-4. The client emits `join_game`.
-5. The backend sends role and game updates.
-6. Zustand stores the latest game state.
-7. `Board.tsx` rerenders from server state.
+1. `Home.tsx` requests `POST /api/game/create`.
+2. The frontend navigates to `/game/:gameId`.
+3. `Game.tsx` opens a Socket.IO client against `window.location.origin`.
+4. The socket emits `join_game { gameId }`.
+5. The backend authenticates the socket through cookies / JWT guard.
+6. The frontend receives `joined_as` and `game_updated`.
+7. Zustand stores the latest game state.
+8. `Board.tsx` rerenders from server state.
 
 ---
 
@@ -44,11 +42,11 @@ sequenceDiagram
     API-->>H: { gameId }
     H->>G: navigate to /game/:gameId
 
-    G->>WS: connect to /socket.io/
+    G->>WS: connect to /socket.io/ with credentials
     WS-->>G: connect
     G->>ST: setGameId(gameId)
     G->>ST: setClient(socket)
-    G->>WS: emit join_game
+    G->>WS: emit join_game { gameId }
 
     WS-->>G: joined_as
     G->>ST: setPlayerRole(role)
@@ -59,11 +57,7 @@ sequenceDiagram
 
     U->>B: click board square
     B->>ST: playMove(index)
-    ST->>WS: emit play_move
-
-    WS-->>G: game_updated
-    G->>ST: syncFromServer(game)
-    ST-->>B: rerender again
+    ST->>WS: emit play_move { gameId, r, c }
 ```
 
 ---
@@ -72,110 +66,98 @@ sequenceDiagram
 
 `Game.tsx` is the socket lifecycle page.
 
-It currently handles:
+It currently:
+- reads `gameId` from the route
+- opens the Socket.IO connection
+- configures `path: "/socket.io/"`
+- enables `withCredentials: true`
+- listens for `connect`, `joined_as`, `game_updated`, `game_error`, and connection errors
+- disconnects the socket on cleanup
 
-* reading `gameId` from the route
-* opening the socket connection
-* configuring the Socket.IO path
-* listening for:
-  * `connect`
-  * `joined_as`
-  * `game_updated`
-  * `game_error`
-  * connection errors
-* disconnecting the socket on cleanup
-
-The page itself stays thin on purpose.
+The page stays intentionally thin.
 
 ---
 
 ## Role of `gameStore.ts`
 
-The Zustand store owns the shared frontend game session state:
+The Zustand store owns the shared live-game session state:
 
-* `gameId`
-* `client`
-* `game`
-* `error`
-* `playerRole`
+- `gameId`
+- `client`
+- `game`
+- `error`
+- `playerRole`
 
-It also exposes the main actions:
+It also exposes:
+- `setGameId`
+- `setClient`
+- `setPlayerRole`
+- `syncFromServer`
+- `setError`
+- `resetGameState`
+- `playMove`
+- `requestReplay`
 
-* `setGameId`
-* `setClient`
-* `setPlayerRole`
-* `syncFromServer`
-* `setError`
-* `resetGameState`
-* `playMove`
-* `requestReplay`
-
-This is the main bridge between socket events and rendered UI.
+This is the bridge between socket events and rendered UI.
 
 ---
 
 ## Role of `Board.tsx`
 
-`Board.tsx` is the real display layer of the live game.
+`Board.tsx` renders the live game from the latest server state.
 
 It currently:
+- reads the current `game` and `playerRole` from Zustand
+- derives player names and avatars
+- renders `X`, `O`, or `spectator`
+- renders waiting / draw / timeout / forfeit states
+- renders replay UI
+- renders the score display
+- maps the 3x3 board into clickable `Square` components
 
-* reads the current game state from Zustand
-* derives player names and avatars
-* shows current role:
-  * `X`
-  * `O`
-  * `spectator`
-* decides if the local client can play
-* renders waiting, draw, timeout, and forfeit states
-* renders replay UI
-* renders the score display
-* maps the 3x3 board into clickable `Square` components
-
-This component is a UI adapter over server-driven state.
+This component does not own the game rules.
 
 ---
 
 ## Important Current Rule
 
-The frontend does not decide the game logic.
+The frontend does not decide game legality.
 
 It only:
-
-* sends actions
-* receives the authoritative game state from the backend
-* renders what the backend says
-
-This is the correct direction for a multiplayer game.
+- sends actions
+- receives the authoritative backend state
+- rerenders from that backend state
 
 ---
 
 ## What Works Today
 
-On the frontend side, the live game already supports:
+The frontend live flow already supports:
 
-* room-based navigation through `gameId`
-* socket connection
-* live board updates
-* player role display
-* spectator role display
-* replay request UI
-* score display
-* error display
+- room-based navigation through `gameId`
+- authenticated socket connection through cookie-backed auth
+- live board updates
+- role display
+- spectator display
+- replay request UI
+- score display
+- backend error display
 
 ---
 
 ## Current Limits
 
-These limits matter before adding more game features:
+Current product limits:
 
-* there is no proper matchmaking UI yet
-* `Home.tsx` creates a game directly instead of joining a queue
-* the frontend does not currently send authenticated user data in `join_game`
-* spectator support is only passive on the UI side
-* there is no spectator discovery screen
-* there is no reconnect/resume UX
-* there is no second game selector yet
+- there is no matchmaking UI yet
+- `Home.tsx` creates a game directly instead of joining a queue
+- spectator support is still passive on the UI side
+- there is no spectator discovery screen
+- there is no dedicated reconnect / resume UX
+
+Technical note:
+- the `join_game` payload only sends `gameId`
+- authentication comes from the socket session, not from a user object in the payload
 
 ---
 
@@ -190,4 +172,4 @@ Open these files in this order:
 5. `components/Square.tsx`
 6. `type/game.types.ts`
 
-That gives you the full frontend live-game path from button click to rerender.
+That gives the full frontend path from button click to rerender.

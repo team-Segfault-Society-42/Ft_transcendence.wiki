@@ -1,39 +1,30 @@
 ## Purpose
 
-This page explains the current live game flow from end to end:
+This page describes the current live game flow as implemented in the repository today:
 
-- HTTP game creation
-- socket connection
-- player join
-- spectator join
-- role assignment
-- move submission
-- server-side validation
-- state broadcast
+- REST game creation
+- authenticated Socket.IO connection
+- join / role assignment
+- move validation and broadcast
 - replay flow
-- finished game history retrieval
-- disconnect / forfeit handling
-
-It is intended as a technical handoff page for anyone continuing the game module.
+- runtime history endpoint
+- disconnect, reconnect grace period, and forfeit
 
 ---
 
 ## Main Principle
 
-The current game flow is **server-authoritative**.
+The live game is server-authoritative:
 
-This means:
-
-- the frontend sends user intent
-- the backend validates and applies game rules
+- the frontend sends intent
 - the backend owns the canonical `GameState`
-- all clients re-render from the same server state
+- all connected clients rerender from the same server state
 
-The frontend is therefore a synchronized UI, not the main source of truth.
+The active match still lives in memory during play. Persistence happens only when the game reaches a terminal state.
 
 ---
 
-## Runtime Components Involved
+## Runtime Components
 
 ### Frontend
 - `Game.tsx`
@@ -46,16 +37,17 @@ The frontend is therefore a synchronized UI, not the main source of truth.
 - `game.service.ts`
 - `game.logic.ts`
 - `game.types.ts`
+- `matches.service.ts`
 
 ### Infra
-- Nginx reverse proxy
+- nginx reverse proxy
 - frontend service
 - backend service
 
-The proxy routes:
-- `/` to the frontend
-- `/api/` to the backend REST API
-- `/socket.io/` to the backend websocket gateway.
+Proxy routes:
+- `/` -> frontend
+- `/api/` -> backend REST API
+- `/socket.io/` -> backend Socket.IO gateway
 
 ---
 
@@ -69,526 +61,284 @@ sequenceDiagram
     participant G as GameGateway
     participant S as GameService
     participant L as game.logic.ts
+    participant DB as MatchesService / Prisma
 
     U->>N: Open /game/:id
     N->>F: Serve game page
-    F->>N: Open Socket.IO connection
+    F->>N: Open authenticated Socket.IO connection
     N->>G: Forward websocket traffic
 
     F->>G: join_game { gameId }
-    G->>S: joinGame(gameId, client.id, optional user)
+    G->>S: joinGame(gameId, client.id, userId, userProfile)
     S->>L: assignPlayerRole(...)
     G-->>F: joined_as { role }
     G-->>F: game_updated
 
     F->>G: play_move { gameId, r, c }
-    G->>S: playMove(gameId, client.id, r, c)
+    G->>S: playMove(gameId, userId, r, c)
     S->>L: validateToMove(...)
     S->>L: applyMove(...)
+    S->>DB: save finished match when status === finished
     G-->>F: game_updated
 ```
 
 ---
 
-### Step 1 — Game Creation (HTTP)
-Game creation is currently done through REST.
+### Step 1 - Game Creation
 
 **Endpoint**
-`POST /game/create`
+`POST /api/game/create`
 
-**Current backend flow**
 `GameController` calls `GameService.creatGame()`, which:
 - generates a UUID
-- initializes a fresh in-memory game state
+- initializes a fresh in-memory `GameState`
 - stores it in `activeGame`
-- returns the `gameId` to the client.
+- returns the runtime `gameId`
 
-**Relevant code shape**
-```typescript
-@Post('create')
-createGame() {
-  const gameId = this.gameService.creatGame();
-  return { gameId };
-}
-```
+Active games are stored in:
 
-**Important note**
-The created game is currently stored only in memory inside:
 ```typescript
 private activeGame = new Map<string, GameState>();
 ```
-So a server restart clears active games.
+
+So a backend restart clears active live matches.
 
 ---
 
-### Step 2 — Frontend Opens the Game Page
-The frontend reads the `gameId` from the route:
-`/game/:gameId`
+### Step 2 - Frontend Opens the Game Page
 
-Then `Game.tsx`:
-- creates a Socket.IO client
-- connects to `http://localhost:1024`
-- uses `/socket.io/`
-- saves the socket and gameId in Zustand
-- emits `join_game` once connected.
+The frontend reads `gameId` from `/game/:gameId`, creates a Socket.IO client against `window.location.origin`, enables `withCredentials`, and emits `join_game` once connected.
 
-**Relevant code shape**
-```typescript
-const client = io("http://localhost:1024", {
-  path: "/socket.io/",
-  transports: ["websocket"],
-  withCredentials: true,
-});
+The join payload currently sent by the frontend is:
 
-client.on("connect", () => {
-  useGameStore.getState().setGameId(gameId);
-  useGameStore.getState().setClient(client);
-  client.emit("join_game", { gameId });
-});
-```
-
----
-
-### Step 3 — Gateway Connection
-When a websocket client connects, the gateway logs the connection.
-
-**Current behavior**
-- connection is accepted
-- `client.id` becomes the current live socket identity
-- no authenticated user identity is enforced yet at the gateway level.
-
-**Relevant code shape**
-```typescript
-handleConnection(client: Socket) {
-  console.log(`Client connected : ${client.id}`);
+```json
+{
+  "gameId": "runtime-uuid"
 }
 ```
 
+Authentication is not sent inside that payload. It comes from the cookie-backed socket session and is enforced by `JwtAuthGuard` on the gateway.
+
 ---
 
-### Step 4 — Join Game Flow
-The main realtime entrypoint is the `join_game` event.
+### Step 3 - Gateway Auth and Connection
 
-**Current gateway input**
-```typescript
-@SubscribeMessage('join_game')
-async handleJoinGame(
-  @MessageBody() body: { gameId: string; user?: PublicPlayerProfile },
-  @ConnectedSocket() client: Socket,
-)
-```
+`GameGateway` is protected with `JwtAuthGuard`.
 
-**Current join steps**
-- frontend emits `join_game`
-- gateway calls `gameService.joinGame(gameId, client.id, body.user)`
-- service fetches the game from memory
-- service assigns a role through `assignPlayerRole(...)`
-- gateway joins the socket to the room named after `gameId`
-- gateway broadcasts `game_updated` to the room
-- gateway emits `joined_as` only to the joining client.
+That means:
+- the socket must be authenticated before game events are accepted
+- the gateway can read `client.data.user.sub`
+- gameplay authority is checked against authenticated `userId`, not raw `client.id`
 
-#### Player Join Flow
-```mermaid
-sequenceDiagram
-    participant P as Player Browser
-    participant F as Frontend
-    participant G as GameGateway
-    participant S as GameService
-    participant L as game.logic.ts
+`client.id` is still used as the current live transport address for a seat.
 
-    P->>F: Open /game/:gameId
-    F->>G: join_game { gameId }
-    G->>S: joinGame(gameId, client.id, optional user)
-    S->>L: assignPlayerRole(...)
-    L-->>S: X or O
-    G->>G: client.join(gameId)
-    G-->>P: joined_as { role }
-    G-->>Room: game_updated
-```
+---
 
-**Role assignment rules today**
-The current `assignPlayerRole(...)` behavior is:
-- if this socket is already `X`, return `X`
-- if this socket is already `O`, return `O`
-- else if slot `X` is empty, assign `X`
-- else if slot `O` is empty, assign `O`
-- otherwise assign `spectator`
+### Step 4 - Join Game Flow
+
+`handleJoinGame(...)` currently:
+- reads `userId` from the authenticated socket
+- loads the public user profile through `UsersService`
+- calls `gameService.joinGame(gameId, client.id, userId, userProfile)`
+- joins the socket to the room
+- emits `joined_as`
+- broadcasts `game_updated`
+
+Role assignment in `assignPlayerRole(...)` now works like this:
+- if `ownerUserId` already matches the authenticated user, reclaim that seat and update only `socketId`
+- otherwise, first free authenticated user becomes `X`
+- second free authenticated user becomes `O`
+- all later users become `spectator`
 
 When `O` is assigned:
-- the game status changes to `playing`
-- the current player is set to `X`
-- `lastMove` is reset.
+- the game status becomes `playing`
+- `currentPlayer` is reset to `X`
+- `lastMove` is reset
 
-#### Spectator Join Flow
-The current backend already supports spectators at room level.
-If a third or later client joins a game whose `X` and `O` slots are already occupied:
-- that client becomes `spectator`
-- that client joins the same room
-- that client receives live `game_updated` broadcasts
-- that client is blocked from move submission and replay.
+The game state stores both ownership and transport:
 
-```mermaid
-sequenceDiagram
-    participant S as Spectator Browser
-    participant F as Frontend
-    participant G as GameGateway
-    participant GS as GameService
-    participant L as game.logic.ts
-
-    S->>F: Open /game/:gameId
-    F->>G: join_game { gameId }
-    G->>GS: joinGame(gameId, client.id, optional user)
-    GS->>L: assignPlayerRole(...)
-    L-->>GS: spectator
-    G->>G: client.join(gameId)
-    G-->>S: joined_as { role: spectator }
-    G-->>Room: game_updated
-```
-
-**Important product distinction**
-The current code supports spectating a *known game room*.
-It does not yet implement the full product flow for:
-- listing active games
-- browsing active matches
-- selecting any match from a live directory
-- public/private spectator policies
-
-So the realtime spectator foundation exists, but the spectator product entry flow is still incomplete.
-
-#### Optional User Profile Injection During Join
-The join payload accepts:
-`{ gameId: string; user?: PublicPlayerProfile }`
-
-If a user is provided and the role is `X` or `O`, the service stores it in:
-`game.playerProfiles[role] = user;`
-
-This means:
-- profile data can already be displayed in-game
-- but authority is still based on `client.id`
-- profile and gameplay identity are not yet fully unified.
-
----
-
-### Step 5 — State Synchronization After Join
-After role assignment, the gateway sends two different events:
-
-**1. `joined_as`**
-Sent only to the joining socket:
 ```typescript
-client.emit('joined_as', { role });
-```
-Used by the frontend to store: `X`, `O`, or `spectator` inside Zustand.
-
-**2. `game_updated`**
-Broadcast to the room:
-```typescript
-this.server.to(body.gameId).emit('game_updated', game);
-```
-Used by all connected clients to re-render the same shared state.
-
----
-
-### Step 6 — Move Submission Flow
-Moves are submitted through the `play_move` websocket event.
-
-**Frontend flow**
-The board does not directly mutate state. Instead:
-- the clicked square index is converted into `(r, c)`
-- the store emits `play_move` to the backend.
-
-**Relevant frontend code shape**
-```typescript
-const r = Math.floor(index / 3);
-const c = index % 3;
-
-client.emit("play_move", { gameId, r, c });
-```
-
-#### Move Validation Flow
-```mermaid
-sequenceDiagram
-    participant P as Player Browser
-    participant F as gameStore / Board
-    participant G as GameGateway
-    participant S as GameService
-    participant L as game.logic.ts
-    participant R as Room gameId
-
-    P->>F: Click square
-    F->>G: play_move { gameId, r, c }
-    G->>S: playMove(gameId, client.id, r, c)
-    S->>S: Check status / role / turn / timeout
-    S->>L: validateToMove(game, r, c)
-    S->>L: applyMove(game, r, c)
-    L-->>S: Updated GameState
-    S-->>G: Updated GameState
-    G-->>R: game_updated
-```
-
----
-
-### Step 7 — Server-Side Rules Before Applying a Move
-Before applying a move, `GameService.playMove(...)` checks:
-- game exists
-- game status is `playing`
-- current socket role is not `spectator`
-- current socket role matches `currentPlayer`
-- timeout is not exceeded
-- target cell is valid and empty.
-
-**Timeout behavior**
-If more than 30 seconds elapsed since `lastMove`:
-- the current player loses
-- the other player wins
-- game status becomes `finished`
-- end reason becomes `timeout`
-- scores are updated
-- replay votes are reset.
-
-**Relevant code shape**
-```typescript
-if (timeOnClick > 30000) {
-  const timeOutWinner = game.currentPlayer === 'X' ? 'O' : 'X';
-  game.status = 'finished';
-  game.winner = timeOutWinner;
-  game.endReason = 'timeout';
-  // ...
+players: {
+  X: { socketId, ownerUserId }
+  O: { socketId, ownerUserId }
 }
 ```
 
+`playerProfiles` is populated from backend user data so the UI can display usernames and avatars for `X` and `O`.
+
 ---
 
-### Step 8 — Pure Rule Application
-After validation, the service delegates to `applyMove(game, r, c)`.
+### Step 5 - State Synchronization After Join
 
-**What `applyMove(...)` currently does**
-- writes the symbol to the board
-- increments `moveCount`
-- pushes the move into `queuIdx`
-- pushes move index into `movesGameHistory`
-- trims the oldest visible move if queue length exceeds 6
+After a successful join, the gateway emits:
+
+**`joined_as`**
+- sent only to the joining socket
+- used by the frontend to store `X`, `O`, or `spectator`
+
+**`game_updated`**
+- broadcast to the whole room
+- used by all clients to rerender the same shared state
+- includes `spectatCnt`, computed from the room membership
+
+---
+
+### Step 6 - Move Submission and Validation
+
+The frontend converts a clicked square index into `(r, c)` and emits `play_move`.
+
+`GameService.playMove(...)` then:
+- checks that the game exists
+- checks that the status is `playing`
+- resolves the caller role with `getPlayerRoleByUserId(...)`
+- rejects spectators
+- rejects out-of-turn moves
+- checks turn timeout
+- validates the target cell
+- delegates pure rule application to `applyMove(...)`
+
+`applyMove(...)` currently:
+- writes the symbol on the board
+- increments counters
+- appends to `queuIdx`
+- appends to `movesGameHistory`
+- removes the oldest visible move when the queue exceeds 6
 - updates `toDisapear`
-- checks winner
-- checks draw
-- updates status / winner / endReason / scores when needed
-- switches current player if the game continues.
+- detects `win` or `draw`
+- switches `currentPlayer` if the game continues
 
-**Queue mechanic**
-The game currently keeps only the last 6 visible moves on the board.
-When a 7th visible move is added:
-- the oldest one is removed from the board
-- `toDisapear` indicates the next cell visually marked to disappear
-
-This is one of the specific rules of the current game implementation.
+The current game rule still keeps only the last 6 visible moves on the board.
 
 ---
 
-### Step 9 — State Broadcast After Move
-After `playMove(...)` succeeds:
-- the updated `GameState` is returned to the gateway
-- the gateway broadcasts `game_updated` to the room
+### Step 7 - Terminal State Persistence
 
-That same broadcast is used for:
-- both players
-- all spectators connected to that game.
+When `applyMove(...)`, a turn timeout, or a reconnect timeout finishes the match, `GameService` persists it through `saveGameToDB(...)`.
 
-This unified broadcast model is important because it keeps:
-- synchronization simple
-- rendering logic consistent
-- spectators naturally supported
+That persistence path currently:
+- requires both `playerProfiles.X` and `playerProfiles.O`
+- builds the match result from the finished runtime state
+- calls `MatchesService.recordMatch(...)`
 
----
+`MatchesService` then transactionally:
+- creates the persisted `Game`
+- creates persisted `Move` rows
+- updates wins / losses / draws / XP
 
-### Step 10 — Frontend Re-Render
-The frontend listens to:
-```typescript
-client.on("game_updated", (payload) => {
-  useGameStore.getState().syncFromServer(payload);
-});
-```
-
-The store replaces local state with the latest server state. Then `Board.tsx` re-renders:
-- turn banner
-- player labels / avatars
-- waiting messages
-- winner / draw / timeout / forfeit states
-- replay controls
-- board squares
-- score display.
+So finished match persistence already exists, but active play remains runtime-first.
 
 ---
 
-### Step 11 — Replay Flow
+### Step 8 - Replay Flow
+
 Replay is also websocket-driven.
 
-**Conditions**
-A replay request is allowed only if:
+A replay request is accepted only when:
 - the game status is `finished`
-- the requester is `X` or `O`
-- the requester is not a `spectator`.
+- the requester resolves to `X` or `O` by authenticated `userId`
 
-**Current replay flow**
-- player clicks replay
+The flow is:
 - frontend emits `request_replay`
 - backend sets `replayVotes[role] = true`
-- if both `X` and `O` voted:
-  - board is reset
-  - status becomes `playing`
-  - move counters are reset
-  - history is cleared
-  - replay votes are cleared.
+- once both players voted, `resetBoardForReplay(...)` clears board state and history for a new round
 
-```mermaid
-sequenceDiagram
-    participant PX as Player X
-    participant PO as Player O
-    participant G as GameGateway
-    participant S as GameService
-    participant L as game.logic.ts
-
-    PX->>G: request_replay { gameId }
-    G->>S: requestReplay(gameId, clientId)
-    S->>S: replayVotes.X = true
-    G-->>Room: game_updated
-
-    PO->>G: request_replay { gameId }
-    G->>S: requestReplay(gameId, clientId)
-    S->>S: replayVotes.O = true
-    S->>L: resetBoardForReplay(game)
-    G-->>Room: game_updated
-```
-
-**Important note**
-Replay currently resets:
-board, status, winner, end reason, move count, queue, `toDisapear`, `lastMove`, `movesGameHistory`, replay votes.
+Replay resets:
+- board
+- status
+- winner
+- end reason
+- move counters
+- queue
+- `toDisapear`
+- `lastMove`
+- `movesGameHistory`
+- replay votes
 
 ---
 
-### Step 12 — Finished Game History Retrieval
-Once a game is finished, a REST endpoint can expose the move history.
+### Step 9 - Finished Game History Endpoint
 
 **Endpoint**
-`GET /game/:id/history`
+`GET /api/game/:id/history`
 
-**Returned data**
-`gameId`, `movesGameHistory`, `winner`, `endReason`
+It returns:
+- `gameId`
+- `movesGameHistory`
+- `winner`
+- `endReason`
 
-**Current constraint**
-If the game is not finished yet, the service throws:
-`throw new Error('Game not finished yet');`
-
-**Why this matters**
-This endpoint is a useful bridge toward:
-- post-game recap
-- replay visualization
-- match persistence
-- future user history pages
+Important boundary:
+- this endpoint reads runtime history for the current in-memory match
+- it works only after the game is finished
+- it is not the same thing as a DB-backed match history query
 
 ---
 
-### Step 13 — Disconnect / Forfeit Flow
-The gateway handles disconnects through:
-`handleDisconnect(client: Socket)`
+### Step 10 - Disconnect, Reconnect Grace Period, and Forfeit
 
-It delegates to:
-`this.gameService.processPlayerDisconnection(client.id)`
+`handleDisconnect(...)` calls `processPlayerDisconnection(client.id)`.
 
-**Current backend behavior**
-For each active game:
-- if the disconnected socket was neither `X` nor `O`, ignore
-- if it was a player:
-  - remove that socket from the player slot
-  - clear the matching `playerProfiles` slot
-  - if the game was playing and the opponent is still present:
-    - finish the game
-    - set winner to the remaining player
-    - set endReason = 'forfeit'
-    - update scores
-    - reset replay votes.
+That method currently:
+- finds the matching live seat by `socketId`
+- sets only `socketId = null`
+- keeps `ownerUserId` intact
 
-#### Disconnect flow diagram
-```mermaid
-sequenceDiagram
-    participant C as Client Socket
-    participant G as GameGateway
-    participant S as GameService
-    participant R as Room gameId
+If the disconnected user owned `X` or `O` during a live game, the gateway starts a reconnect grace timer.
 
-    C--xG: disconnect
-    G->>S: processPlayerDisconnection(client.id)
-    S->>S: detect matching game
-    S->>S: clear player slot
-    S->>S: finish game if opponent remains
-    S-->>G: { gameId, game } or null
-    G-->>R: game_updated
-```
+If the player reconnects before timeout:
+- the same authenticated `userId` reclaims the seat
+- only `socketId` is replaced
+
+If the player does not reconnect in time and the opponent is still connected:
+- `finalizeReconnectTimeout(...)` finishes the match
+- winner is set to the remaining player
+- `endReason` becomes `forfeit`
+- the match is persisted
+
+This is a user-owned seat model with socket-based transport.
 
 ---
 
 ## Current Error Path
+
 When the backend rejects an action, the gateway emits:
-`client.emit('game_error', { message: ... })`
 
-The frontend stores the message in Zustand and displays it in the board UI.
+```typescript
+client.emit('game_error', { message: ... })
+```
 
-**Typical error cases today**
-- invalid game id
-- trying to play while waiting for both players
-- spectator attempting to play
-- playing out of turn
+Typical error cases:
+- invalid `gameId`
+- waiting for both players
+- spectator trying to play
+- not your turn
 - invalid or occupied cell
 - replay requested before game end
 - spectator trying to request replay
-- trying to fetch history before game end.
+- history requested before game end
 
 ---
 
-## Current Join / Play / Replay Authority Model
-The current authority model is important to understand.
+## Current Boundaries
 
-**What controls gameplay today**
-- seat ownership (`X` / `O`) is bound to `client.id`
-- move permission is checked against `client.id`
-- replay permission is checked against `client.id`
+The important boundaries in the current implementation are:
 
-**What does not control gameplay yet**
-- authenticated user id
-- JWT identity
-- database user record
-
-So the current engine is already multiplayer, but still socket-centric. This is the main thing to evolve in future iterations.
+- live gameplay state = in-memory `activeGame`
+- seat ownership = authenticated `userId`
+- live transport = current `socketId`
+- finished match persistence = `MatchesService` + Prisma
+- runtime room `gameId` != persisted DB `Game.id`
 
 ---
 
-## Current Strengths of This Flow
-The current flow already gives the team:
-- backend-authoritative realtime play
-- room-based synchronization
-- built-in spectator role
-- replay flow
-- disconnect / forfeit handling
-- finished game move history
-- frontend/backend separation of responsibility
-- a clean rule/orchestration split between `game.logic.ts` and `game.service.ts`.
+## Final Note
 
----
+The current code already supports:
+- authenticated realtime play
+- reconnectable player seats
+- spectator rooms
+- timeout / forfeit end states
+- replay
+- finished match persistence
 
-## Known Gaps
-The main missing pieces around this flow are:
-- authenticated websocket identity
-- reconnection based on stable user identity
-- active live game discovery for spectators
-- persistence of finished matches to database
-- user-linked match history and statistics
-- matchmaking
-- generic support for a second game
-- product-level spectator experience beyond direct room join.
-
----
-
-## Suggested Next Reading
-After this page, the recommended next pages are:
-1. **Current State, Gaps, and Extension Points**
-2. **Bridging Game Identity with Real Users**
-3. **Persistence, Match History, and Stats**
-4. **Design Guide for a Second Game**
+The main remaining product gaps are around discovery and read-side UX, not around the core live authority model.

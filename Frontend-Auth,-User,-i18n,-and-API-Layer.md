@@ -20,7 +20,7 @@ The frontend auth flow is cookie-based and centered around the loayout.
 
 ### On app load
 
-`MainLayout` calls `userService.getMe()` once on mount.
+The shared dashboard layout calls `userService.getMe()` once on mount.
 
 If it succeeds:
 
@@ -107,15 +107,20 @@ What it does not do yet:
 
 ## API Layer
 
-The current HTTP service layer is `userService.ts`.
+The shared HTTP client is `api.ts`.
 
 It uses Axios with:
 
-* base URL `http://localhost:1024/api/`
+* base URL `/api/`
 * JSON content type
 * `withCredentials: true`
 
-Current exported calls:
+Current helper modules include:
+
+* `userService.ts` for auth and user/profile calls
+* `gameApi.ts` for game creation
+
+Current exported user helpers include:
 
 * `userLogout()`
 * `getMe()`
@@ -123,21 +128,8 @@ Current exported calls:
 * `createUser(data)`
 * `getUser(id)`
 * `updateUser(id, data)`
-* `getuserHistory`
-
----
-
-## Important API Limitation
-
-The frontend currently hardcodes the backend URL.
-
-That means:
-
-* local dev is easy
-* deployment flexibility is poor
-* switching environments is manual
-
-A future cleanup should move this to environment variables or a single frontend config module.
+* `getUserHistory(id)`
+* `getLeaderboard(sortBy)`
 
 ---
 
@@ -200,6 +192,6 @@ For the next developer, the important thing to remember is:
 * auth is layout-driven
 * profile is current-user driven
 * translations are present but still uneven
-* API access is simple but still hardcoded
+* API access is simple and proxy-relative
 
 That is the current reality to build from.

@@ -1,13 +1,6 @@
 ## TL;DR
 
-This page is a quick reference for:
-- current game-related REST endpoints
-- current Socket.IO events
-- expected payloads
-- main response/update events
-- common error situations
-
-It is meant to be fast to scan while working on the game module.
+This page is a compact reference for the current game-related API and Socket.IO contract as implemented today.
 
 ---
 
@@ -27,10 +20,10 @@ flowchart LR
     Proxy --> WS
 ```
 
-### Current routing
-- `/` → frontend
-- `/api/` → backend REST API
-- `/socket.io/` → backend Socket.IO gateway
+Routing:
+- `/` -> frontend
+- `/api/` -> backend REST API
+- `/socket.io/` -> backend Socket.IO gateway
 
 ---
 
@@ -39,7 +32,7 @@ flowchart LR
 **Public browser entry**
 `http://localhost:1024`
 
-**REST base (through proxy)**
+**REST base**
 `/api/`
 
 **Socket.IO path**
@@ -49,27 +42,29 @@ flowchart LR
 
 ## REST Endpoints
 
-### Game Endpoints
+### Game
 
 #### Create game
 `POST /api/game/create`
-**Response:**
+
+**Response**
 ```json
 {
   "gameId": "uuid-here"
 }
 ```
-**Purpose:** Creates a new in-memory game and returns its `gameId`.
+
+Creates a new in-memory live game and returns the runtime `gameId`.
 
 #### Get current game state
 `GET /api/game/:id`
-**Purpose:** Returns the current `GameState` for the given game.
-**Typical use:** Debug current room state, inspect backend state without using the websocket UI.
+
+Returns the current runtime `GameState` for that live room.
 
 #### Get finished game history
 `GET /api/game/:id/history`
-**Purpose:** Returns finished game move history.
-**Current response shape:**
+
+**Response shape**
 ```json
 {
   "gameId": "uuid-here",
@@ -78,53 +73,41 @@ flowchart LR
   "endReason": "win"
 }
 ```
-> **Important note:** This endpoint is only valid once the game is finished. If the game is still active, the backend currently throws: `Game not finished yet`.
 
-### Related Auth / User Endpoints
-These are not part of the live game loop itself, but they matter for future identity/history integration.
+This endpoint works only after the runtime game is finished.
 
-**Auth:**
+### Auth
 - `POST /api/auth/register`
 - `POST /api/auth/login`
 - `POST /api/auth/logout`
-- `GET  /api/auth/me`
+- `GET /api/auth/me`
 
-**Users:**
-- `GET   /api/users`
-- `GET   /api/users/:id`
+### Users
+- `GET /api/users`
+- `GET /api/users/:id`
 - `PATCH /api/users/:id`
+- `GET /api/users/leaderboard`
 
 ---
 
 ## Socket.IO Events
 
-### Client → Server Events
+### Client -> Server
 
 #### `join_game`
-Sent by the frontend when the socket connects and wants to join a game room.
 
-**Minimal payload currently used by frontend:**
+Payload used by the frontend:
+
 ```json
 {
   "gameId": "uuid-here"
 }
 ```
-**Payload shape accepted by gateway:**
-```json
-{
-  "gameId": "uuid-here",
-  "user": {
-    "id": 42,
-    "username": "simo",
-    "avatar": "avatar.png"
-  }
-}
-```
-> **Notes:** `user` is optional in the current gateway contract. The current frontend only sends `{ gameId }`. Role assignment is still based on `client.id`.
+
+Auth does not travel in this payload. The gateway reads the authenticated user from the socket context through `JwtAuthGuard`.
 
 #### `play_move`
-Sent when a player clicks a valid square.
-**Payload:**
+
 ```json
 {
   "gameId": "uuid-here",
@@ -132,83 +115,92 @@ Sent when a player clicks a valid square.
   "c": 2
 }
 ```
-> **Notes:** Only valid for the current player. Spectators cannot use it. Backend validates legality.
+
+Only valid for the authenticated player whose role matches `currentPlayer`.
 
 #### `request_replay`
-Sent by a player after game end.
-**Payload:**
+
 ```json
 {
   "gameId": "uuid-here"
 }
 ```
-> **Notes:** Only valid when the game is finished. Only players `X` and `O` can request replay. Both players must vote before the reset happens.
+
+Only valid after game end. Only `X` and `O` can request replay.
 
 ---
 
-### Server → Client Events
+### Server -> Client
 
 #### `joined_as`
-Sent only to the joining client after `join_game`.
-**Payload:**
+
 ```json
 {
   "role": "X"
 }
 ```
-**Possible values:** `X`, `O`, `spectator`
-> **Typical use:** Frontend stores this in Zustand as `playerRole`.
+
+Possible values: `X`, `O`, `spectator`
 
 #### `game_updated`
-Main broadcast event sent to the whole game room.
-**Payload:** Full current `GameState` object.
-> **Typical use:** Synchronize all players and spectators, refresh board / turn / score / replay UI.
+
+Broadcast to the full room with the latest `GameState`.
+
+The emitted payload also includes `spectatCnt`, computed from the current room membership.
 
 #### `game_error`
-Sent to the client when an action is rejected.
-**Payload shape:**
+
 ```json
 {
   "message": "It is not your turn"
 }
 ```
-> **Typical use:** Frontend stores the message and displays it in the board UI.
+
+Used for rejected actions.
 
 ---
 
-### Connection Lifecycle Events
+### Connection Lifecycle
 
-**Built-in socket events used by frontend:**
+Frontend socket events:
 - `connect`
 - `disconnect`
 - `connect_error`
 
-**Built-in socket events used by backend:**
+Backend lifecycle handlers:
 - `handleConnection(client)`
 - `handleDisconnect(client)`
 
-> **Important behavior:** On disconnect, if the disconnected socket owned `X` or `O`, the backend may finish the game with a forfeit, then broadcast `game_updated`.
+Disconnect behavior is not an immediate seat deletion:
+- `socketId` is cleared
+- `ownerUserId` stays attached to the seat
+- a reconnect grace timer may start
+- if the player does not return in time, the backend can finalize a forfeit
 
 ---
 
 ## Logical Flows
 
-### Current Join / Role Logic
+### Join / Role Logic
 
 ```mermaid
 flowchart TD
-    A[Client joins game] --> B{X slot empty?}
-    B -- Yes --> C[Assign X]
-    B -- No --> D{O slot empty?}
-    D -- Yes --> E[Assign O]
-    D -- No --> F[Assign spectator]
+    A[Authenticated user joins game] --> B{already owns X or O?}
+    B -- Yes --> C[reclaim existing seat]
+    B -- No --> D{X free?}
+    D -- Yes --> E[assign X]
+    D -- No --> F{O free?}
+    F -- Yes --> G[assign O and start game]
+    F -- No --> H[assign spectator]
 ```
-**Current meaning:**
-- first player → `X`
-- second player → `O`
-- all additional clients → `spectator`
 
-### Current Live Update Flow
+Meaning:
+- same authenticated user can reclaim their seat on reconnect
+- first new player -> `X`
+- second new player -> `O`
+- later users -> `spectator`
+
+### Live Update Flow
 
 ```mermaid
 sequenceDiagram
@@ -219,43 +211,53 @@ sequenceDiagram
     participant R as Room
 
     F->>G: play_move { gameId, r, c }
-    G->>S: playMove(gameId, client.id, r, c)
+    G->>S: playMove(gameId, userId, r, c)
     S->>L: validate/apply rules
     L-->>S: Updated GameState
     S-->>G: Updated GameState
     G-->>R: game_updated
 ```
 
-### Current Replay Flow
+### Replay Flow
 
 ```mermaid
 sequenceDiagram
-    participant P1 as Player X or O
+    participant P as Player X or O
     participant G as GameGateway
     participant S as GameService
     participant R as Room
 
-    P1->>G: request_replay { gameId }
-    G->>S: requestReplay(gameId, client.id)
+    P->>G: request_replay { gameId }
+    G->>S: requestReplay(gameId, userId)
     S-->>G: Updated GameState
     G-->>R: game_updated
 ```
-> **If both players have voted:** board resets, replay votes reset, move history resets, game goes back to playing.
+
+If both players voted, the board resets and the game returns to `playing`.
 
 ---
 
 ## Current GameState Fields Worth Remembering
 
-**Main gameplay:**
+**Gameplay**
 `board`, `currentPlayer`, `status`, `winner`, `endReason`
 
-**Flow / timing:**
+**Flow / timing**
 `moveCount`, `lastMove`, `queuIdx`, `toDisapear`
 
-**Roles / identity:**
+**Roles / identity**
 `players.X`, `players.O`, `playerProfiles.X`, `playerProfiles.O`
 
-**Replay / score / history:**
+Each seat currently stores:
+
+```json
+{
+  "socketId": "socket-id-or-null",
+  "ownerUserId": 42
+}
+```
+
+**Replay / score / history**
 `replayVotes`, `scores`, `movesGameHistory`
 
 ---
@@ -285,58 +287,56 @@ sequenceDiagram
 
 ## Frontend Conversion Reminder
 
-The frontend board currently sends move indexes, then converts them to row/column before emitting.
+The frontend board converts a clicked index to row / column before emitting:
 
-**Conversion:**
 ```typescript
 const r = Math.floor(index / 3);
 const c = index % 3;
-```
-**Then emits:**
-```typescript
 client.emit("play_move", { gameId, r, c });
 ```
-> *This is important to remember when debugging frontend/backend move mismatches.*
 
 ---
 
 ## Quick Manual Test Reference
 
 **Create and join a game**
-1. call `POST /api/game/create`
-2. open `/game/:gameId` in browser tab 1
-3. open same URL in browser tab 2
-4. *optional:* open same URL in tab 3 for spectator
+1. Call `POST /api/game/create`
+2. Open `/game/:gameId` in browser tab 1
+3. Open the same URL in tab 2
+4. Optionally open the same URL in tab 3 for a spectator
 
-*Expected:* tab 1 → `X`, tab 2 → `O`, tab 3 → `spectator`.
+Expected:
+- tab 1 -> `X`
+- tab 2 -> `O`
+- tab 3 -> `spectator`
 
-**Play flow**
-*Expected:* only current player can play, all clients receive `game_updated`.
+**Reconnect test**
+1. Join a live game as `X` or `O`
+2. Refresh that same browser session
+3. Reopen the same runtime room quickly
 
-**Replay flow**
-*Expected:* one player votes → waiting state, both players vote → board resets.
+Expected:
+- the same authenticated user reclaims the same seat
 
 **History flow**
-*Expected:* `GET /api/game/:id/history` works after game end.
+Expected: `GET /api/game/:id/history` works only after game end.
 
 ---
 
-## Current Important Limitation
+## Current Important Boundaries
 
-The current game flow is still socket-centric:
-- seat ownership is tied to `client.id`
-- authenticated user identity is not yet the true seat authority
-
-So this quick reference describes the current live behavior, not the final intended user-linked architecture.
+- live gameplay remains in memory
+- finished match persistence already exists
+- the runtime room `gameId` is not the persisted DB `Game.id`
+- spectator support exists at room level, not as a discovery product
 
 ---
 
 ## Related Wiki Pages
 
-For more detail, read next:
+For more detail, read:
 1. **Game Architecture Overview**
 2. **Real-Time Game Flow**
-3. **Bridging Game Identity with Real Users**
-4. **Persistence, Match History, and Stats**
-5. **Design Guide for Three Men's Morris**
-6. **Vacation Handoff / Suggested Work Order**
+3. **Current Schema and Data Ownership**
+4. **Database Consistency and Persistence Boundaries**
+5. **Frontend Real-Time Game Flow**

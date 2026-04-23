@@ -137,15 +137,7 @@ make up
 
 ### Game Module
 
-- [Game Module Index](Game-Module-Index)
-- [Where to Start in the Code](Where-to-Start-in-the-Code)
 - [Real-Time Game Flow](Real‐Time-Game-Flow)
-- [Current State, Gaps, and Extension Points](Current-State,-Gaps,-and-Extension-Points)
-- [The Actionable Architecture Map](The-Actionable-Architecture-Map)
-- [Bridging Game Identity with Real Users](Bridging-Game-Identity-with-Real-Users)
-- [Persistence, Match History, and Stats](Persistence,-Match-History,-and-Stats)
-- [Design Guide for Three Men's Morris](Design-Guide-for-Three-Men's-Morris)
-- [Vacation Handoff Suggested Work Order](Vacation-Handoff-Suggested-Work-Order)
 - [Game API and Socket Events Quick Reference](Game-API-and-Socket-Events-Quick-Reference)
 
 ---
@@ -165,14 +157,9 @@ make up
 
 ### Infrastructure
 
-- [Setup and Secrets](Setup-and-Secrets)
-- [Environment Variables & Secrets](Environment-Variables-&-Secrets)
-
----
-
-### Roadmap
-
-- [Next Steps](Next-Steps)
+- [Initial Setup](Initial-Setup)
+- [Current Secrets & Environment Variables](Current-Secrets-&-Environment-Variables)
+- [Adding New Secrets & Env Vars](Adding-New-Secrets-&-Env-Vars)
 
 ---
 
