@@ -18,20 +18,21 @@ The current routes are defined in `App.tsx`.
 | `/game`       | `Game.tsx`   | Generic game page route, currently incomplete |
 | `/game/:gameId` | `Game.tsx` | Actual live match route                      |
 | `/profile`    | `Profile.tsx`| Current user profile and stats               |
+| `/history`    | `History.tsx`| Historic of every games played               |
 | `/privacy`    | `Privacy.tsx`| Static legal page                            |
 | `/terms`      | `Terms.tsx`  | Static legal page                            |
 
-All of these routes currently render inside `MainLayout`.
-
 ---
 
-## MainLayout Responsibilities
+## DashboardLayout Responsibilities
 
-`MainLayout` is the shared shell of the frontend.
+`DashboardLayout` is the shared shell of the frontend.
 
 Today it is responsible for:
 
-* rendering `Header`
+* rendering `Sidebar`
+* rendering `Topbar`
+* rendering `Every cards`
 * rendering `Footer`
 * loading the current user on mount with `getMe()`
 * keeping the current user in local state
@@ -40,22 +41,34 @@ Today it is responsible for:
 * handling logout
 * showing the main loading spinner before the app shell is ready
 
-This means `MainLayout` currently acts like a lightweight app controller.
+This means `DashboardLayout` currently acts like a lightweight app controller.
 
 ---
 
-## Header Responsibilities
+## Topbar Responsibilities
 
-The header currently handles:
+The topbar currently handles:
 
 * primary navigation
 * language switcher
-* login button if no user is connected
+* login button if no user is connected (normal + 42 login)
 * logout button and greeting if a user is connected
 
 It is intentionally simple and does not own any auth logic itself.
 
 ---
+
+## Sidebar Responsibilities
+
+The sidebar currently handles:
+
+- navigation between main pages:
+  - Home
+  - Game
+  - Profile
+  - History
+  - Privacy
+  - Terms
 
 ## Footer Responsibilities
 
@@ -72,13 +85,42 @@ It is static UI only.
 
 ### `Home.tsx`
 
-This page currently does three main things:
+This page now acts as the **main entry dashboard** of the application.
 
-* acts as a landing page
-* opens signup from a local modal state
-* creates a game through the backend and redirects to `/game/:gameId`
+It is structured around the global layout:
 
-This page is more of a launchpad than a rich dashboard.
+- topbar (user info, actions, language)
+- sidebar (navigation)
+- main content (cards)
+
+### Current responsibilities
+
+The Home page:
+
+- serves as the main landing page after login  
+- provides quick access to main features via interactive cards  
+- acts as a navigation hub rather than a simple entry point  
+
+### UI Structure
+
+The main content is composed of **cards**, each representing a primary action:
+
+- start / join a game  
+- access profile  
+- view match history  
+- other future features (friends, chat, etc.)  
+
+### Behavior
+
+- navigation is handled through cards instead of buttons or modals  
+- game creation is triggered from the UI and redirects to `/game/:gameId`  
+- no longer relies on a local signup modal (handled globally in layout)  
+
+### Notes
+
+- the page is no longer just a "launchpad"  
+- it is evolving toward a **dashboard-style interface**  
+- UI/UX is now more consistent with the rest of the application layout 
 
 ### `Game.tsx`
 
@@ -100,7 +142,7 @@ The page itself is intentionally thin.
 This page is responsible for:
 
 * reading the current user from the layout outlet context
-* showing wins, losses, and winrate
+* showing wins, losses, level and winrate
 * editing username and bio
 * calling `updateUser()`
 
@@ -117,8 +159,7 @@ These are simple static translated pages.
 Use this rule of thumb:
 
 * route choice belongs in `App.tsx`
-* shared app chrome belongs in `MainLayout`
-* navigation display belongs in `Header` and `Footer`
+* navigation display belongs in `Sidebar` and `Footer`
 * screen-specific behavior belongs in each page
 * reusable UI pieces belong in `components/`
 * live game synchronization belongs in `gameStore` and `Game.tsx`
@@ -134,12 +175,12 @@ So the practical route today is `/game/:gameId`.
 
 ### Profile depends on layout context
 
-`Profile.tsx` expects user data from `MainLayout`.
+`Profile.tsx` expects user data from `DashboardLayout`.
 That is simple, but it means the profile page is tightly coupled to the layout's current-user logic.
 
 ### Modal ownership is not fully unified yet
 
-`MainLayout` manages login/signup modals globally, but `Home.tsx` also opens a signup modal locally.
+`DashboardLayout` manages login/signup modals globally, but `Home.tsx` also opens a signup modal locally.
 This is workable, but not fully clean.
 
 ---
@@ -149,7 +190,7 @@ This is workable, but not fully clean.
 Before moving logic around, keep these boundaries stable:
 
 * routing in `App.tsx`
-* shared shell in `MainLayout`
+* shared shell in `DashboardLayout`
 * socket lifecycle in `Game.tsx`
 * game state in Zustand
 
