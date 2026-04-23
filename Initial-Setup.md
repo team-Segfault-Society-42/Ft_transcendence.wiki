@@ -1,6 +1,4 @@
-# Setup and Secrets
-
-## How setup works
+# How setup works
 
 The project uses a Makefile-driven setup. Running any build target (`make up`, `make build`, `make no-cache`) automatically checks that all required files exist. If anything is missing it runs the default setup without prompting — the stack cannot start without these files so there is nothing to decide.
 
@@ -85,59 +83,3 @@ The app is available at `https://<DOMAIN>:8443`.
 The proxy generates a self-signed TLS cert at build time using `DOMAIN`. Browsers will warn on first visit — expected for a self-signed cert.
 
 ---
-
-## Secrets
-
-Secret files live in `secrets/` and are mounted into containers at `/run/secrets/<name>`.
-
-| File | Used by | Default |
-| --- | --- | --- |
-| `secrets/backend_pw.txt` | Database (backend user password) | `changeme` |
-| `secrets/postgres_root_pw.txt` | Database (superuser password) | `changeme` |
-| `secrets/jwt_secret.txt` | Backend (JWT signing) | `jwt-changeme` |
-| `secrets/database_url.txt` | Backend (Prisma connection string) | `postgresql://backend_user:changeme@db:5432/transcendence?schema=public` |
-| `FORTYTWO_CLIENT_ID` | OAuth 2 | **Coming soon** |
-| `FORTYTWO_CLIENT_SECRET` | OAuth 2 | **Coming soon** |
-
-> **Note:** `make setup` creates all of these with defaults. Change values directly in the files.
-
----
-
-## Environment variables
-
-| Variable | Description | Set by |
-| --- | --- | --- |
-| `DOMAIN` | Host IP or domain for the stack | `make setup` (LAN prompt) |
-| `POSTGRES_VERSION` | PostgreSQL image tag | `make setup` default |
-| `POSTGRES_DB` | Database name | `make setup` default |
-| `POSTGRES_USER` | Database superuser | `make setup` default |
-| `BACKEND_USER` | Restricted backend user | `make setup` default |
-| `JWT_SECRET` | JWT signing secret (dev only — prod uses secret file) | `make setup` default |
-| `FORTYTWO_CLIENT_ID` | 42 API app UID | Manual |
-| `FORTYTWO_CLIENT_SECRET` | 42 API app secret | Manual |
-| `FORTYTWO_REDIRECT_URI` | OAuth callback URL sent to 42 | Copied from `.env.example` |
-| `FRONTEND_OAUTH_SUCCESS_URL` | Redirect target after successful login | Copied from `.env.example` |
-| `VITE_OAUTH_42_START_URL` | Frontend login button URL | Copied from `.env.example` |
-
----
-
-## Useful commands
-
-| Command | Description | Prod variant? |
-| --- | --- | --- |
-| `make` | Lists all commands, a description of what they do and their scope (dev/prod) | — |
-| `make setup` | Create/overwrite `.env` and secrets with defaults | ✗ |
-| `make up` | Build and start the dev stack | (use `make prod`) |
-| `make prod` | Build and start the prod stack | — |
-| `make down` | Stop the stack | ✓ |
-| `make re` | Stop → rebuild → restart | ✗ |
-| `make reset` | Stop + remove volumes → full no-cache rebuild → restart | ✗ |
-| `make build` | Build images without starting | ✗ |
-| `make no-cache` | Rebuild images with `--no-cache` | ✗ |
-| `make clean` | Remove stopped containers, dangling images, build cache | — |
-| `make nuke` | Full wipe: containers, volumes, images, `.env`, secrets | — |
-| `make logs` | Stream logs for all containers | ✓ |
-| `make ps` | Show running containers | ✓ |
-| `make info` | Docker disk usage | — |
-
-> Prod variants follow the `p-` prefix convention — e.g. `make down` → `make p-down`, `make logs` → `make p-logs`.
