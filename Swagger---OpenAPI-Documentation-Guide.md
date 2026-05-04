@@ -1,12 +1,3 @@
-# GitHub Wiki — Swagger / OpenAPI Documentation Guide for ft_transcendence
-
-**Project:** ft_transcendence  
-**Topic:** Keeping API documentation updated with Swagger / OpenAPI  
-**Main audience:** Backend developers, frontend developers, reviewers, and evaluators  
-**Recommended wiki page title:** `Swagger and API Documentation`
-
----
-
 # Index
 
 ## Part 1 — Purpose and Team Rule
