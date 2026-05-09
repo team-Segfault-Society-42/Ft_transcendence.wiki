@@ -85,7 +85,7 @@ The `Game` model now captures full result details instead of just raw IDs.
 
 - **Scoring:** `scoresP1` and `scoresP2` store the final match score at the time of persistence — the live score object from `game.service.ts` is snapshotted here.
 - **Winner tracking:** `winnerId` is an optional foreign key pointing to `User`. If `null`, the match is considered a draw.
-- **Termination logic:** `endReason` (String) describes how the game ended. Accepted values: `"point_limit"`, `"surrender"`, `"draw"`. Legacy values `"win"`, `"timeout"`, `"forfeit"` may still appear in older records.
+- **Termination logic:** `endReason` (String) describes how the game ended.
 - **Participants:** Explicit Prisma relations `player1` and `player2` link back to the `User` model, enabling typed joins without raw ID lookups.
 
 ### 3. Achievement Persistence
