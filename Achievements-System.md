@@ -1,43 +1,89 @@
 # Achievements System
 
-The achievement system follows a **code-first configuration** approach. Instead of storing static achievement details (names, descriptions) in the database, they are defined as constants in the backend.
+## TL;DR
 
-## 🛠 Technical Architecture
+- Achievement metadata is code-first.
+- Metadata file:
+  - `backend/src/modules/game/achievement/achievements.lists.ts`
+- Persistence table:
+  - `UserAchievement`
+- Unlock logic:
+  - `backend/src/modules/game/achievement/achievements.service.ts`
+- Achievements are checked after finished matches inside the match transaction.
 
-### 1. Data Source of Truth
-The list of available achievements is stored in `backend/src/modules/game/achievement/achievements.lists.ts`.
-- **AchievementKey**: A unique string identifier (e.g., `FIRST_WIN`).
-- **ACHIEVEMENTS Object**: Contains the display name, description, and icon name for each key.
+## Architecture
 
-### 2. Detection Mechanism
-Achievements are checked and unlocked automatically at the end of every match via the `handleMatchAchievements()` method in `AchievementsService`.
+```mermaid
+flowchart LR
+    Match["MatchesService.recordMatch()"]
+    AchService["AchievementsService"]
+    Lists["achievements.lists.ts"]
+    DB["UserAchievement table"]
+    Frontend["Profile.tsx"]
 
-**Trigger sequence:**
-Match Ends -> `MatchesService` -> `AchievementsService.handleMatchAchievements` -> Database Update.
-
-### 3. Persistence
-We use a **lazy-loading** database strategy:
-- The `UserAchievement` table only stores the `userId`, the `key`, and the `unlockedAt` date.
-- When fetching achievements via API, the backend joins the database record with the code-defined metadata (Display Name, Description).
-
-## 📡 API Reference
-
-### Get All Available Achievements
-`GET /api/users/allAchievements`
-Returns the full list of achievements defined in the system. Useful for displaying a "Locked" state in the UI.
-
-### Get User Unlocked Achievements
-`GET /api/users/:id/achievements`
-Returns only the achievements earned by a specific user, including the timestamp of when they were unlocked.
-
-## 🚀 How to add a new Achievement
-
-1. **Define the Key**: Add your new key (e.g., `STREAK_3`) to the `AchievementKey` type in `achievements.lists.ts`.
-2. **Add Metadata**: Add the corresponding entry in the `ACHIEVEMENTS` object with a title and description.
-3. **Implement Logic**: Add the condition in `AchievementsService.handleMatchAchievements`.
-   *Example:*
-```typescript
-   if (winner.wins >= 3) {
-       await this.unlockAchievement(winner.id, 'STREAK_3', tx);
-   }
+    Match --> AchService
+    AchService --> Lists
+    AchService --> DB
+    Frontend --> DB
+    Frontend --> Lists
 ```
+
+## Current Achievement Keys
+
+| Key | Trigger |
+|---|---|
+| `FIRST_GAME` | user finishes a match |
+| `FIRST_WIN` | user wins a match |
+| `DRAW_GAME` | user finishes a draw |
+| `LOSE_BY_TIME` | user loses by timeout |
+| `WIN_5` | user reaches 5 wins |
+| `WIN_10` | user reaches 10 wins |
+| `WIN_50` | user reaches 50 wins |
+| `GET_ALL` | user unlocks all other achievements |
+
+## API
+
+| Route | Purpose |
+|---|---|
+| `GET /api/users/allAchievements` | all achievement definitions |
+| `GET /api/users/:id/achievements` | achievements unlocked by one user |
+
+## Persistence
+
+`UserAchievement` stores:
+
+- `userId`
+- `key`
+- `unlockedAt`
+- optional `progress`
+
+The primary key is:
+
+```prisma
+@@id([userId, key])
+```
+
+This prevents duplicate unlocks for the same user/key.
+
+## Frontend
+
+| File | Role |
+|---|---|
+| `frontend/src/pages/Profile.tsx` | loads all achievements and unlocked achievements |
+| `frontend/src/components/ui/AchievementIcons.tsx` | renders icon and locked/unlocked state |
+| `frontend/src/type/achievements.types.ts` | maps backend icon names to lucide icons |
+| `frontend/src/i18n/*.json` | translates achievement names/descriptions |
+
+## How To Add An Achievement
+
+1. Add the key to `AchievementKey` in `achievements.lists.ts`.
+2. Add metadata to `ACHIEVEMENTS`.
+3. Add unlock condition in `AchievementsService.handleMatchAchievements()`.
+4. Add frontend translations for the title/description keys.
+5. Add or reuse an icon mapping in `frontend/src/type/achievements.types.ts`.
+
+## Current Limits
+
+- Achievement metadata is not stored in the database.
+- Progress is supported in the schema but is not heavily used by current unlock logic.
+- Achievement checks are currently tied to match completion.

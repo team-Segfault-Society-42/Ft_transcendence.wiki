@@ -1,146 +1,115 @@
 # Real-Time Game Flow
 
-## Source of truth
+## TL;DR
 
-Think of the JWT cookie as a **hotel key card**. When you connect your socket, the door scanner (`JwtAuthGuard`) reads the card once. If it's valid, it writes your user ID onto the door handle (`client.data.user.sub`) — and from that point on, every action in the room is tied to that ID, not to the physical key you're holding (`client.id`).
+- REST creates and lists games.
+- Socket.IO runs the live board.
+- Live game state is stored in memory in `GameService.activeGame`.
+- Finished games are saved to PostgreSQL through `MatchesService.recordMatch()`.
+- Frontend never decides game legality. It sends actions and renders server state.
 
-This matters in practice:
-- `client.id` changes every time you reconnect (new socket = new card slot).
-- `client.data.user.sub` (your `userId`) stays the same — it's used to reclaim your seat.
-- **Never use `client.id` as player identity.** The server uses `players.X.ownerUserId` / `players.O.ownerUserId`.
-
-| What | Where it lives |
-|---|---|
-| Your user ID | `client.data.user.sub` (filled by `JwtAuthGuard` at handshake) |
-| Your current socket address | `client.id` (changes on every reconnect) |
-| Your seat in the game | `players.X.ownerUserId` or `players.O.ownerUserId` |
-| Play permission check | `getPlayerRoleByUserId(userId)` — not by socket ID |
-
-## Cycle
+## High-Level Flow
 
 ```mermaid
 flowchart LR
-    A[Socket connect]
-    B[JWT check]
-    C[join_game]
-    D[Room join]
-    E[play_move]
-    F[GameState finished]
-    G[saveGameToDB]
-    H[(Postgres)]
-
-    A --> B --> C --> D --> E --> F --> G --> H
+    Play["Play.tsx"] --> Create["POST /api/game/create"]
+    Create --> GameService["GameService.createGame()"]
+    GameService --> Waiting["waiting game in activeGame"]
+    Play --> Join["navigate /game/:gameId"]
+    Join --> Socket["/game Socket.IO"]
+    Socket --> Room["join_game"]
+    Room --> Board["game_updated -> Board.tsx"]
 ```
 
-## Runtime
+## Runtime Sequence
 
-1. `POST /api/game/create`
-   `GameService.creatGame()` creates a `gameId`, initializes `GameState`, and stores the match in `activeGame`.
+```mermaid
+sequenceDiagram
+    participant P as Play.tsx
+    participant API as GameController
+    participant GS as GameService
+    participant G as Game.tsx
+    participant WS as GameGateway
+    participant Store as gameStore
+    participant Board as Board.tsx
+    participant DB as Postgres
 
-2. Socket.IO connection
-   The frontend opens the socket with `withCredentials: true`.
-   `JwtAuthGuard` reads `access_token` from the handshake cookies.
-
-3. `join_game`
-   `handleJoinGame()` extracts `userId = client.data.user.sub`, loads the public profile, then calls `joinGame(gameId, client.id, userId, userProfile)`.
-
-4. Role assignment
-   `assignPlayerRole()` does:
-   - same `userId` => reclaim the same seat, replace only `socketId`
-   - first free seat => `X`
-   - second free seat => `O`
-   - otherwise => `spectator`
-
-5. Game start
-   When `O` joins:
-   - `status = "playing"`
-   - `currentPlayer = "X"`
-   - `lastMove = Date.now()`
-
-6. `play_move`
-   `playMove(gameId, userId, r, c)` checks:
-   - game exists
-   - `status === "playing"`
-   - role from `getPlayerRoleByUserId()`
-   - not spectator
-   - correct turn
-   - timeout
-   - valid and empty cell
-
-7. Game rules
-   `applyMove()`:
-   - writes the symbol
-   - increments `moveCount`
-   - pushes into `queuIdx`
-   - pushes into `movesGameHistory`
-   - removes the oldest visible move when more than 6 moves stay on the board
-   - detects `win` or `draw`
-   - switches turn otherwise
-
-8. Broadcast
-   `emitGameUpdate()` broadcasts `game_updated` to the room.
-   The payload contains `GameState` + `spectatCnt`.
-
-9. Game over
-   A match ends on:
-   - `win`
-   - `draw`
-   - `timeout`
-   - `forfeit`
-
-10. DB save
-    `saveGameToDB()` calls `MatchesService.recordMatch()` if `playerProfiles.X` and `playerProfiles.O` exist.
-    The transaction creates:
-    - one `Game` row
-    - `Move` rows
-    - `wins/losses/draws/xp` updates
-
-## Replay
-
-- `request_replay` is allowed only for `X` or `O`
-- `requestReplay()` sets `replayVotes[role] = true`
-- when `X` and `O` both voted:
-  - reset board
-  - reset history
-  - reset votes
-  - `status = "playing"`
-
-## Disconnect / Reconnect
-
-- `processPlayerDisconnection(client.id)` sets `socketId = null`
-- `ownerUserId` stays attached to the seat
-- the gateway starts a 20s timer
-- if the same `userId` comes back, it reclaims the seat
-- otherwise `finalizeReconnectTimeout()` ends the match as `forfeit` and saves it
-
-During the 20-second reconnect window, the game is still live. Other clients (opponent, spectators) keep receiving `game_updated` events. Here is what they see:
-
-| When | Event | Key field | Value |
-|---|---|---|---|
-| Player disconnects | `game_updated` | `players.X.socketId` (or O) | `null` |
-| Game continues normally | `game_updated` on each move | `status` | `"playing"` |
-| Player reconnects in time | `game_updated` | `players.X.socketId` | new socket ID |
-| 20s expires, no reconnect | `game_updated` | `status` | `"finished"` |
-| 20s expires, no reconnect | `game_updated` | `endReason` | `"forfeit"` |
-| 20s expires, no reconnect | `game_updated` | `winner` | the other player (`"X"` or `"O"`) |
-
-> The disconnected player's `ownerUserId` stays in `players.X.ownerUserId` throughout — their seat is reserved, not wiped.
-
-## Useful endpoints
-
-- `POST /api/game/create`
-- `GET /api/game/:id`
-- `GET /api/game/:id/history`
-
-## Frontend emit
-
-```ts
-const r = Math.floor(index / 3);
-const c = index % 3;
-
-client.emit("play_move", {
-  gameId,
-  r,
-  c,
-});
+    P->>API: POST /api/game/create
+    API->>GS: createGame(user)
+    GS-->>API: gameId
+    API-->>P: { gameId }
+    P->>G: navigate /game/:gameId
+    G->>WS: connect namespace /game
+    G->>WS: join_game { gameId }
+    WS->>GS: joinGame(gameId, socketId, userId, profile)
+    WS-->>G: joined_as { role }
+    WS-->>Store: game_updated
+    Store-->>Board: render board
+    Board->>WS: play_move { gameId, r, c }
+    WS->>GS: playMove()
+    alt game finished
+        GS->>DB: MatchesService.recordMatch()
+    end
+    WS-->>Store: game_updated
 ```
+
+## Where Is The Code?
+
+| Concern | Real file |
+|---|---|
+| Create/list/leave REST routes | `backend/src/modules/game/game.controller.ts` |
+| Game socket events | `backend/src/modules/game/game.gateway.ts` |
+| Runtime game state | `backend/src/modules/game/game.service.ts` |
+| Rules helpers | `backend/src/modules/game/game.logic.ts` |
+| Game state types | `backend/src/modules/game/game.types.ts` |
+| Match persistence | `backend/src/modules/game/matches.service.ts` |
+| Frontend game socket page | `frontend/src/pages/Game.tsx` |
+| Frontend game store | `frontend/src/Store/gameStore.ts` |
+| Board rendering | `frontend/src/components/game/Board.tsx` |
+| Play/lobby UI | `frontend/src/pages/Play.tsx` |
+| Spectator list UI | `frontend/src/pages/LiveGames.tsx` |
+
+## Game Lifecycle
+
+| Step | Backend behavior |
+|---|---|
+| Create | `createGame(user)` creates a UUID game id, reserves X for creator, status `waiting` |
+| Join first player | creator can connect to `/game` and gets role `X` |
+| Join second player | next user gets role `O`, status becomes `playing`, current player is `X` |
+| Extra user joins | assigned `spectator` |
+| Move | `playMove()` checks role, turn, timeout, coordinate validity, and occupied cell |
+| Board update | `applyMove()` writes the symbol and updates disappearing-cell queue |
+| Finish | win, draw, or timeout sets `status = "finished"` |
+| Persist | finished game is saved with `Game`, `Move`, stats, XP, achievements |
+| Replay | both players must vote with `request_replay`; board resets and seats are swapped |
+| Leave | waiting creator can cancel; playing game cannot be left through REST/socket leave |
+
+## Special Game Rules
+
+| Rule | Real implementation |
+|---|---|
+| Board size | 3x3 in `game.logic.ts` |
+| Draw limit | `checkDraw()` returns true after 20 total moves |
+| Disappearing cells | only 6 latest moves stay visible on board |
+| Turn timeout | `TURN_TIMEOUT_MS = 30000` |
+| Spectators | can join room and receive `game_updated`, cannot play or replay |
+| Reconnect | same `ownerUserId` can reclaim the same X/O role with a new socket id |
+
+## Current Limits
+
+- There is no matchmaking queue. Users create waiting games and other users join them.
+- Playing games cannot be voluntarily left; `leaveGame()` rejects playing state.
+- Disconnection does not currently auto-forfeit after a reconnect timer.
+- Finished in-memory games are cleaned up when the room is empty.
+- Live games disappear on backend restart because `activeGame` is in memory.
+
+## How To Test Manually
+
+```bash
+curl -i -c cookies-a.txt -X POST http://127.0.0.1:1024/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"dummy0@mail.com","password":"Dummy123"}'
+curl -i -b cookies-a.txt -X POST http://127.0.0.1:1024/api/game/create
+```
+
+Then open the returned `/game/:gameId` in two logged-in browsers or profiles.

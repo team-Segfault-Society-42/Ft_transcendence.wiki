@@ -2,75 +2,93 @@
 
 ## TL;DR
 
-- Fresh clone, dev:
+- Fresh dev setup:
   - `make setup`
-  - fill 42 OAuth values in `.env`
+  - check `oauth-credentials.conf` if you want 42 OAuth
   - `make up`
-  - open `http://<DOMAIN>:1024`
-- Fresh clone, prod:
+  - open `http://127.0.0.1:1024`
+- Fresh prod-like setup:
   - `make setup`
-  - switch OAuth URLs in `.env` to `https://<DOMAIN>:8443/...`
+  - check `.env.prod` URLs and 42 OAuth callback
   - `make prod`
-  - open `https://<DOMAIN>:8443`
-- Files created by `make setup` come from `make/setup.mk`
+  - open `https://127.0.0.1:8443`
+
+## Setup Flow
 
 ```mermaid
 flowchart LR
-    A[git clone] --> B[make setup]
-    B --> C[Fill .env\nFORTYTWO_CLIENT_ID\nFORTYTWO_CLIENT_SECRET]
-    C --> D[make up]
-    D --> E[open browser\nhttp://DOMAIN:1024]
+    Clone["clone repo"] --> OAuth["optional: create oauth-credentials.conf"]
+    OAuth --> Setup["make setup"]
+    Setup --> Dev["make up"]
+    Setup --> Prod["make prod"]
+    Dev --> OpenDev["http://DOMAIN:1024"]
+    Prod --> OpenProd["https://DOMAIN:8443"]
 ```
 
-> Get your 42 OAuth credentials at: **https://profile.intra.42.fr/oauth/applications**
-> Create a new application, set the redirect URI to `http://127.0.0.1:1024/api/auth/42/callback`.
+## What `make setup` Creates
 
-## Technical Contract
-
-| Step | Real file | What happens |
-|---|---|---|
-| Generate local config | `make/setup.mk` | Creates `.env` and `secrets/*` if missing |
-| Shared defaults | `.env.example` + `make/setup.mk` | `.env.example` is copied, then defaults are replaced |
-| Dev-only values | `make/setup.mk` `DEV_ONLY_ENV_VARS` | Prepended to `.env` |
-| Secret files | `make/setup.mk` `DEFAULT_SECRETS` | `secrets/backend_pw.txt`, `secrets/postgres_root_pw.txt`, `secrets/jwt_secret.txt`, `secrets/database_url.txt` |
-| LAN prompt | `make/setup.mk` | Replaces `DOMAIN` with your LAN IP if you answer `y` |
-
-| Generated file | Current default after `make setup` |
+| Generated file | Source |
 |---|---|
-| `.env` | contains `BACKEND_PW`, `JWT_SECRET`, `DOMAIN`, `POSTGRES_VERSION`, `POSTGRES_DB`, `POSTGRES_USER`, `BACKEND_USER`, `FORTYTWO_*` placeholders |
-| `secrets/backend_pw.txt` | `changeme` |
-| `secrets/postgres_root_pw.txt` | `changeme` |
-| `secrets/jwt_secret.txt` | `jwt-changeme` |
-| `secrets/database_url.txt` | `postgresql://backend_user:changeme@db:5432/transcendence?schema=public` |
+| `.env.dev` | `.env.dev.example` + defaults from `make/setup.mk` |
+| `.env.prod` | `.env.prod.example` + defaults from `make/setup.mk` |
+| `secrets/backend_pw.txt` | `DEFAULT_SECRETS` in `make/setup.mk` |
+| `secrets/postgres_root_pw.txt` | `DEFAULT_SECRETS` in `make/setup.mk` |
+| `secrets/jwt_secret.txt` | `DEFAULT_SECRETS` in `make/setup.mk` |
+| `secrets/fortytwo_client_id.txt` | default value or `oauth-credentials.conf` |
+| `secrets/fortytwo_client_secret.txt` | default value or `oauth-credentials.conf` |
 
-| Mode | Values you must fix manually in `.env` |
-|---|---|
-| Dev | `FORTYTWO_CLIENT_ID`, `FORTYTWO_CLIENT_SECRET` |
-| Dev with custom `DOMAIN` | `FORTYTWO_REDIRECT_URI`, `FRONTEND_OAUTH_SUCCESS_URL`, `VITE_OAUTH_42_START_URL` |
-| Prod | same 42 values, but URLs must use `https://<DOMAIN>:8443/...` |
+## 42 OAuth Setup
 
-## Examples
+Use `oauth-credentials.conf.example` as the template:
+
+```bash
+cp oauth-credentials.conf.example oauth-credentials.conf
+```
+
+Fill:
+
+```env
+FORTYTWO_CLIENT_ID=your_client_id_here
+FORTYTWO_CLIENT_SECRET=your_client_secret_here
+```
+
+Then run:
 
 ```bash
 make setup
 ```
 
-```env
-FORTYTWO_CLIENT_ID=your-42-client-id
-FORTYTWO_CLIENT_SECRET=your-42-client-secret
-FORTYTWO_REDIRECT_URI=http://127.0.0.1:1024/api/auth/42/callback
-FRONTEND_OAUTH_SUCCESS_URL=http://127.0.0.1:1024/
-VITE_OAUTH_42_START_URL=http://127.0.0.1:1024/api/auth/42
-```
+The Makefile copies those values into:
+
+- `secrets/fortytwo_client_id.txt`
+- `secrets/fortytwo_client_secret.txt`
+
+## Redirect URLs
+
+| Mode | 42 redirect URI |
+|---|---|
+| Dev | `http://127.0.0.1:1024/api/auth/oauth/42/callback` |
+| Prod-like | `https://127.0.0.1:8443/api/auth/oauth/42/callback` |
+
+If you choose a LAN IP as `DOMAIN`, replace `127.0.0.1` with that IP in the 42 application settings.
+
+## Current Limits
+
+- `make setup` can overwrite generated env and secret files.
+- The OAuth credential helper only handles 42 client id and client secret.
+- Production-like HTTPS uses a self-signed certificate.
+
+## Examples
 
 ```bash
+make setup
 make up
 curl -I http://127.0.0.1:1024
 curl -I http://127.0.0.1:1024/api/api-docs
 ```
 
-```env
-FORTYTWO_REDIRECT_URI=https://127.0.0.1:8443/api/auth/42/callback
-FRONTEND_OAUTH_SUCCESS_URL=https://127.0.0.1:8443/
-VITE_OAUTH_42_START_URL=https://127.0.0.1:8443/api/auth/42
+```bash
+make prod
+curl -I http://127.0.0.1:8080
+curl -Ik https://127.0.0.1:8443
 ```

@@ -2,77 +2,106 @@
 
 ## TL;DR
 
-- Current auth shell is `frontend/src/components/layout/Dashboard.tsx`
-- Current auth form is `frontend/src/components/auth/AuthForm.tsx`
-- Current auth modal is `frontend/src/components/auth/AuthModal.tsx`
-- Current HTTP client is `frontend/src/services/api.ts`
-- Current user service is `frontend/src/services/userService.ts`
-- Current i18n config is `frontend/src/i18n/config.ts`
-- Current user state is local state inside `Dashboard.tsx`, then passed through `Outlet` context
+- Auth shell: `frontend/src/components/layout/Dashboard.tsx`.
+- Auth form: `frontend/src/components/auth/AuthForm.tsx`.
+- HTTP client: `frontend/src/services/api.ts`.
+- User service: `frontend/src/services/userService.ts`.
+- Friends service: `frontend/src/services/friendsService.ts`.
+- Game service: `frontend/src/services/gameApi.ts`.
+- i18n config: `frontend/src/i18n/config.ts`.
+- Languages: `en`, `fr`, `es`.
 
-## Technical Contract
-
-| Frontend flow | Real file | Current behavior |
-|---|---|---|
-| Load current user | `frontend/src/components/layout/Dashboard.tsx` | calls `userService.getMe()` on mount |
-| Login modal open/close | `frontend/src/components/layout/Dashboard.tsx` | stores `activeModal` in local state |
-| Signup/login form | `frontend/src/components/auth/AuthForm.tsx` | uses `react-hook-form` + `zod` |
-| Logout | `frontend/src/components/layout/Dashboard.tsx` | calls `userService.userLogout()`, clears local user, redirects to `/` |
-| OAuth 42 button | `frontend/src/components/layout/Topbar.tsx` | uses `import.meta.env.VITE_OAUTH_42_START_URL ?? "http://localhost:1024/api/auth/42"` |
-| Language switch | `frontend/src/i18n/config.ts` | languages `en`, `fr`, `es`, key stored in `localStorage["lang"]` |
-
-| Helper | Real file | Request |
-|---|---|---|
-| `userLogin(data)` | `frontend/src/services/userService.ts` | `POST /api/auth/login` |
-| `createUser(data)` | `frontend/src/services/userService.ts` | `POST /api/auth/register` |
-| `getMe()` | `frontend/src/services/userService.ts` | `GET /api/auth/me` |
-| `userLogout()` | `frontend/src/services/userService.ts` | `POST /api/auth/logout` |
-| `getUser(id)` | `frontend/src/services/userService.ts` | `GET /api/users/:id` |
-| `updateUser(id, data)` | `frontend/src/services/userService.ts` | `PATCH /api/users/:id` |
-| `getLeaderboard(sortBy)` | `frontend/src/services/userService.ts` | `GET /api/users/leaderboard?sortBy=...` |
-| `getUserHistory(id)` | `frontend/src/services/userService.ts` | calls `GET /api/users/:id/history`, but backend does not expose it today |
-
-| AuthForm mode | Payload built in frontend |
-|---|---|
-| `signup` | `{ username, email, password }` |
-| `login` | `{ email, password }` |
+## API Layer
 
 ```mermaid
 sequenceDiagram
-    participant Dashboard
-    participant AuthModal
-    participant AuthForm
-    participant userService
+    participant Page
+    participant Service
+    participant Axios as api.ts
+    participant Nginx
     participant Backend
 
-    Dashboard->>AuthModal: open login/signup
-    AuthModal->>AuthForm: pass mode
-    AuthForm->>userService: login or register
-    userService->>Backend: /api/auth/*
-    Backend-->>Dashboard: cookie + user fetch on success
+    Page->>Service: call helper
+    Service->>Axios: api.get/post/patch/delete
+    Axios->>Nginx: /api/*
+    Nginx->>Backend: stripped backend path
+    Backend-->>Axios: JSON
+    Axios-->>Page: data or translated error
 ```
+
+| Helper | Real file | Notes |
+|---|---|---|
+| `api` | `frontend/src/services/api.ts` | Axios base `/api/`, `withCredentials: true` |
+| `userService` | `frontend/src/services/userService.ts` | auth, users, achievements, avatar, leaderboard |
+| `friendsService` | `frontend/src/services/friendsService.ts` | friend requests, friends, statuses, search |
+| `gameApi` | `frontend/src/services/gameApi.ts` | create, active game, live games, leave |
+| `presenceSocket` | `frontend/src/services/presenceSocket.ts` | singleton `/presence` socket |
+
+## Auth Flow In Frontend
+
+| Step | Real file | Behavior |
+|---|---|---|
+| Initial session | `Dashboard.tsx` | calls `userService.getSession()` |
+| Login/register modal | `AuthModal.tsx`, `AuthForm.tsx` | opens from topbar/sidebar |
+| Local login | `AuthForm.tsx` | calls `userService.userLogin()` |
+| 2FA required | `AuthForm.tsx` | navigates to `/two-factor` when backend returns `twoFactorRequired` |
+| 2FA login | `TwoFactorLogin.tsx` | calls `completeTwoFactorLogin(code)` |
+| Logout | `Dashboard.tsx` | calls `userLogout()`, clears stores, disconnects presence socket |
+
+## User Service Map
+
+| Function | Request |
+|---|---|
+| `getSession()` | `GET /api/auth/session` |
+| `getMe()` | `GET /api/auth/me` |
+| `userLogin(data)` | `POST /api/auth/login` |
+| `createUser(data)` | `POST /api/auth/register` |
+| `completeTwoFactorLogin(code)` | `POST /api/auth/2fa/login` |
+| `enableTwoFactor()` | `POST /api/auth/2fa/enable` |
+| `verifyTwoFactorSetup(code)` | `POST /api/auth/2fa/verify` |
+| `disableTwoFactor(code)` | `POST /api/auth/2fa/disable` |
+| `updatePassword(data)` | `PATCH /api/auth/me/password` |
+| `updateEmail(data)` | `PATCH /api/auth/me/email` |
+| `getUser(id)` | `GET /api/users/:id` |
+| `getUserByUsername(username)` | `GET /api/users/by-username/:username` |
+| `updateUser(id, data)` | `PATCH /api/users/:id` |
+| `uploadAvatar(file)` | `POST /api/users/me/avatar` |
+| `getUserHistory(id)` | `GET /api/users/:id/history` |
+| `getLeaderboard(sortBy)` | `GET /api/users/leaderboard` |
+| `getAchievements(id)` | `GET /api/users/:id/achievements` |
+| `getAllAchievements()` | `GET /api/users/allAchievements` |
+| `getUserRank(id)` | `GET /api/users/:id/rank` |
+
+## i18n
+
+| File | Role |
+|---|---|
+| `frontend/src/i18n/config.ts` | initializes i18next |
+| `frontend/src/i18n/en.json` | English translations |
+| `frontend/src/i18n/fr.json` | French translations |
+| `frontend/src/i18n/es.json` | Spanish translations |
+| `frontend/src/components/ui/LanguageSwitcher.tsx` | language UI |
+
+The selected language is read from `localStorage["lang"]`, with fallback to `en`.
+
+## Error Display
+
+| Error source | Frontend handling |
+|---|---|
+| HTTP backend message key | `api.ts` tries to translate `backend.<key>` |
+| Unknown HTTP error | page components call `getBackendErrorMessage()` |
+| Game socket error | `Game.tsx` stores `game_error.code`, `Board.tsx` uses `gameErrorMsg()` |
+| Chat validation error | `BasicChat.tsx` listens to Socket.IO `exception` |
+
+## Current Limits
+
+- Frontend form validation in `AuthForm.tsx` is looser than backend password rules.
+- API types are handwritten, not generated from Swagger.
+- Some success messages are translated by Axios interceptors, so callers may receive translated text instead of the raw backend key.
 
 ## Examples
 
-```ts
-import { userService } from "@/services/userService";
-
-await userService.createUser({
-  username: "nico42",
-  email: "nico@example.com",
-  password: "secret123",
-});
-```
-
-```ts
-const [user, setUser] = useOutletContext<[User | null, React.Dispatch<React.SetStateAction<User | null>>]>();
-
-await userService.updateUser(user!.id, {
-  username: "new_name",
-  bio: "updated bio",
-});
-```
-
 ```bash
-rg -n "getMe|userLogin|createUser|userLogout|getLeaderboard|getUserHistory" frontend/src/services/userService.ts
+rg -n "baseURL|getSession|completeTwoFactorLogin|getUserHistory" frontend/src/services
+rg -n "localStorage.*lang|fallbackLng|resources" frontend/src/i18n/config.ts
 ```

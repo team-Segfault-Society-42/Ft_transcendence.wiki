@@ -2,55 +2,60 @@
 
 ## TL;DR
 
-- Database engine: PostgreSQL
-- ORM layer: Prisma with the Postgres adapter
-- Real DB entry files:
-  - schema -> `backend/prisma/schema.prisma`
-  - adapter -> `backend/src/prisma/prisma.service.ts`
-  - bootstrap -> `database/init.sh`
-  - runtime secret export -> `backend/docker-entrypoint.sh`
-- Current write paths:
-  - auth/users -> direct Prisma writes to `User`
-  - finished game -> `GameService.saveGameToDB()` -> `MatchesService.recordMatch()`
+- PostgreSQL stores users, OAuth links, finished games, moves, achievements, and friendships.
+- Prisma schema is the main source of truth: `backend/prisma/schema.prisma`.
+- Runtime DB connection is created by `backend/src/prisma/prisma.service.ts`.
+- DB bootstrap is split:
+  - Postgres init -> `database/init.sh`
+  - backend runtime -> `backend/docker-entrypoint.sh`
 
-## Technical Contract
+## Runtime Flow
 
 ```mermaid
 flowchart TD
-    Auth["AuthService / UsersService"] --> Prisma["PrismaService"]
-    Game["GameService finished state"] --> Matches["MatchesService.recordMatch()"]
-    Matches --> Prisma
-    Prisma --> Postgres
+    DB["Postgres container"] --> Init["database/init.sh"]
+    Init --> Backend["backend container"]
+    Backend --> Entrypoint["backend/docker-entrypoint.sh"]
+    Entrypoint --> Push["npx prisma db push"]
+    Push --> Nest["NestJS app"]
+    Nest --> Prisma["PrismaService"]
+    Prisma --> DB
 ```
 
-| DB layer part | Real file | Current role |
-|---|---|---|
-| Schema | `backend/prisma/schema.prisma` | defines `User`, `OAuthAccount`, `Game`, `Move` |
-| Prisma runtime | `backend/src/prisma/prisma.service.ts` | creates `pg` `Pool`, wraps it with `PrismaPg`, connects on module init |
-| DB bootstrap | `database/init.sh` | creates restricted backend DB user and grants privileges |
-| Runtime env export | `backend/docker-entrypoint.sh` | exports `DATABASE_URL`, `JWT_SECRET`, runs `prisma db push` |
-| Finished match persistence | `backend/src/modules/game/matches.service.ts` | transaction for `Game`, `Move`, stats, XP |
+## Main Read/Write Owners
 
-| Write flow | Status |
-|---|---|
-| register/login/me | live and wired |
-| user update | live and wired |
-| finished match save | live and wired |
-| DB-backed user history HTTP route | not wired to `UsersController` |
-| DB-backed active live match | not implemented |
+| Area | Reads | Writes |
+|---|---|---|
+| Auth | `User`, `OAuthAccount` | `User`, `OAuthAccount`, auth fields |
+| Users/profile | `User`, `UserAchievement`, `Game` history | public profile fields, avatar |
+| Friends | `Friend`, `User` | `Friend` |
+| Game persistence | `User`, `Game`, `Move`, `UserAchievement` | finished `Game`, `Move`, stats, achievements |
+| Chat | none | none |
+| Presence | none | none |
+
+## Data Boundaries
+
+| Data | DB-backed? | Source of truth |
+|---|---|---|
+| Registered user | Yes | `User` |
+| OAuth account link | Yes | `OAuthAccount` |
+| Friend relationship | Yes | `Friend` |
+| Finished match | Yes | `Game` and `Move` |
+| Leaderboard stats | Yes | denormalized fields on `User` |
+| Live game board | No | in-memory `GameService.activeGame` |
+| Presence online state | No | in-memory `PresenceService` maps |
+| Chat history | No | frontend memory while chat drawer is open |
+
+## Current Limits
+
+- If the backend restarts, live game rooms and presence are lost.
+- Finished match history survives because it is saved to PostgreSQL.
+- Seed data is inserted on backend startup by `backend/docker-entrypoint.sh`.
 
 ## Examples
 
 ```bash
-sed -n '1,220p' backend/prisma/schema.prisma
-sed -n '1,240p' backend/src/prisma/prisma.service.ts
-```
-
-```bash
-rg -n "saveGameToDB|recordMatch|getFinishedGamesHistory" backend/src/modules/game
-```
-
-```bash
+sed -n '1,240p' backend/prisma/schema.prisma
+sed -n '1,140p' backend/docker-entrypoint.sh
 sed -n '1,220p' database/init.sh
-sed -n '1,120p' backend/docker-entrypoint.sh
 ```

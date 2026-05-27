@@ -2,57 +2,74 @@
 
 ## TL;DR
 
-- Local config is created by `make setup`
-- Two runtime paths exist:
-  - plain values in `.env`
-  - secret files in `secrets/*`
-- Backend does not read `DATABASE_URL` and `JWT_SECRET` directly from `.env` in the container
-  - `backend/docker-entrypoint.sh` reads `/run/secrets/database_url`
-  - `backend/docker-entrypoint.sh` reads `/run/secrets/jwt_secret`
+- Local config is created by `make setup`.
+- Env files:
+  - `.env.dev`
+  - `.env.prod`
+- Secret files:
+  - `secrets/backend_pw.txt`
+  - `secrets/postgres_root_pw.txt`
+  - `secrets/jwt_secret.txt`
+  - `secrets/fortytwo_client_id.txt`
+  - `secrets/fortytwo_client_secret.txt`
+- `DATABASE_URL` is built inside `backend/docker-entrypoint.sh`.
+- Real 42 OAuth values can be copied from `oauth-credentials.conf` during setup.
 
-## Technical Contract
+## File Map
 
 | Local file | Created by | Used by | Notes |
 |---|---|---|---|
-| `.env` | `make setup` from `make/setup.mk` + `.env.example` | Compose interpolation | shared + dev-only vars |
-| `secrets/backend_pw.txt` | `make setup` | `database/init.sh` through `/run/secrets/backend_pw` | DB user password |
-| `secrets/postgres_root_pw.txt` | `make setup` | Postgres official image through `/run/secrets/postgres_root_pw` | DB superuser password |
-| `secrets/jwt_secret.txt` | `make setup` | `backend/docker-entrypoint.sh` -> `JWT_SECRET` | JWT signing secret |
-| `secrets/database_url.txt` | `make setup` | `backend/docker-entrypoint.sh` -> `DATABASE_URL` | Prisma connection string |
+| `.env.dev` | `make setup` from `.env.dev.example` | dev Compose interpolation | dev URLs, DB names, `DOMAIN` |
+| `.env.prod` | `make setup` from `.env.prod.example` | prod Compose interpolation | prod URLs, DB names, `DOMAIN` |
+| `oauth-credentials.conf` | user-created from `oauth-credentials.conf.example` | `make/setup.mk` | source for real 42 OAuth secrets |
+| `secrets/backend_pw.txt` | `make setup` | DB init and backend entrypoint | backend DB user password |
+| `secrets/postgres_root_pw.txt` | `make setup` | Postgres official image | DB superuser password |
+| `secrets/jwt_secret.txt` | `make setup` | backend entrypoint | JWT signing secret |
+| `secrets/fortytwo_client_id.txt` | `make setup` | backend entrypoint | 42 OAuth client id |
+| `secrets/fortytwo_client_secret.txt` | `make setup` | backend entrypoint | 42 OAuth client secret |
 
-| Variable | Current source | Current consumer |
+## Environment Variables
+
+| Variable | Source | Consumer |
 |---|---|---|
-| `DOMAIN` | `.env` | proxy build args, setup URLs, docs |
-| `POSTGRES_VERSION` | `.env` | `compose.yaml` db image tag |
-| `POSTGRES_DB` | `.env` | db container env |
-| `POSTGRES_USER` | `.env` | db container env |
-| `BACKEND_USER` | `.env` | db container env, `database/init.sh` |
-| `BACKEND_PW` | `.env` dev-only | mostly setup reference; runtime DB password comes from secret file |
-| `JWT_SECRET` | `.env` dev-only | setup reference; runtime backend value comes from secret file export |
-| `FORTYTWO_CLIENT_ID` | `.env` | backend OAuth |
-| `FORTYTWO_CLIENT_SECRET` | `.env` | backend OAuth |
-| `FORTYTWO_REDIRECT_URI` | `.env` | backend OAuth |
-| `FRONTEND_OAUTH_SUCCESS_URL` | `.env` | backend OAuth callback redirect |
-| `VITE_OAUTH_42_START_URL` | `.env` | intended for frontend OAuth button |
+| `DOMAIN` | `.env.dev`, `.env.prod` | OAuth URLs, proxy certificate build arg, CORS values |
+| `POSTGRES_VERSION` | `.env.dev`, `.env.prod` | `compose.yaml` DB image tag |
+| `POSTGRES_DB` | `.env.dev`, `.env.prod` | DB container and backend entrypoint |
+| `POSTGRES_USER` | `.env.dev`, `.env.prod` | DB container |
+| `BACKEND_USER` | `.env.dev`, `.env.prod` | DB init and backend entrypoint |
+| `CORS_ORIGINS` | `compose.dev.yaml`, `compose.prod.yaml` | `backend/src/main.ts` and socket gateways |
+| `NODE_ENV` | `compose.prod.yaml` | secure cookie flag and prod backend mode |
+| `FORTYTWO_REDIRECT_URI` | `.env.dev`, `.env.prod` | `OAuthController` |
+| `FRONTEND_OAUTH_SUCCESS_URL` | `.env.dev`, `.env.prod` | OAuth success redirect |
+| `TWO_FACTOR_URL` | `.env.dev`, `.env.prod` | OAuth redirect when 2FA is required |
+| `VITE_OAUTH_42_START_URL` | `.env.dev`, `.env.prod` | frontend build/runtime OAuth button |
 
-| Exists in backend code but not wired by setup | Real source |
+## Runtime Exports
+
+`backend/docker-entrypoint.sh` exports:
+
+| Export | Built from |
 |---|---|
-| `GOOGLE_CLIENT_ID` | `backend/src/auth/oauth.controller.ts`, `backend/src/auth/oauth.service.ts` |
-| `GOOGLE_CLIENT_SECRET` | `backend/src/auth/oauth.service.ts` |
-| `GOOGLE_REDIRECT_URI` | `backend/src/auth/oauth.controller.ts`, `backend/src/auth/oauth.service.ts` |
+| `DATABASE_URL` | `${BACKEND_USER}`, `secrets/backend_pw.txt`, `${POSTGRES_DB}`, host `db:5432` |
+| `JWT_SECRET` | `secrets/jwt_secret.txt` |
+| `FORTYTWO_CLIENT_ID` | `secrets/fortytwo_client_id.txt` |
+| `FORTYTWO_CLIENT_SECRET` | `secrets/fortytwo_client_secret.txt` |
+
+## Current Limits
+
+- Default secret values generated by `make setup` are placeholders.
+- Real OAuth values should live in `oauth-credentials.conf` and `secrets/*`, not in committed files.
+- If `DOMAIN` changes, update OAuth callback URLs in the 42 application settings too.
 
 ## Examples
 
 ```bash
-sed -n '1,200p' .env.example
-sed -n '1,220p' make/setup.mk
+sed -n '1,220p' .env.dev.example
+sed -n '1,220p' .env.prod.example
+sed -n '1,260p' make/setup.mk
 ```
 
 ```bash
-cat secrets/jwt_secret.txt
-cat secrets/database_url.txt
-```
-
-```bash
-rg -n "DATABASE_URL|JWT_SECRET|FORTYTWO_|GOOGLE_" backend docker-entrypoint.sh compose*.yaml backend/src/auth
+sed -n '1,120p' backend/docker-entrypoint.sh
+rg -n "FORTYTWO|TWO_FACTOR|CORS_ORIGINS|JWT_SECRET|DATABASE_URL" compose*.yaml backend/src
 ```

@@ -2,38 +2,16 @@
 
 ## TL;DR
 
-- Real users routes from `backend/src/users/users.controller.ts`:
-  - `GET /api/users/leaderboard?sortBy=xp|wins|totalGames`
-  - `GET /api/users`
-  - `GET /api/users/:id`
-  - `PATCH /api/users/:id`
-  - `GET /api/users/:id/history`
-  - `GET /api/users/:id/achievements`
-  - `GET /api/users/allAchievements`
-  - `POST /api/users/me/avatar`
-- All users routes are protected because `JwtAuthGuard` is global in `backend/src/app.module.ts`
-- Allowed `PATCH` fields from `backend/src/users/dto/update-user.dto.ts`:
+- Real controller: `backend/src/users/users.controller.ts`.
+- All users routes require JWT cookie auth.
+- Public profile response never exposes email, password hash, or 2FA secrets.
+- Editable public profile fields:
   - `username`
   - `bio`
-  - `avatar`
-- `PATCH /api/users/:id` is self-only — throws `403 ForbiddenException` if `req.user.sub !== id`
+- Avatar upload has a dedicated route:
+  - `POST /api/users/me/avatar`
 
 ## Technical Contract
-
-| Route | Method | Auth | Params / body | Real file | Response shape |
-|---|---|---|---|---|---|
-| `/api/users/leaderboard?sortBy=xp\|wins\|totalGames` | `GET` | JWT cookie required | optional `sortBy` query, defaults to `xp` | `backend/src/users/users.controller.ts` | array of user objects sorted by criteria |
-| `/api/users` | `GET` | JWT cookie required | query from `GetUsersQueryDto` | `backend/src/users/users.controller.ts` | array of safe user objects |
-| `/api/users/allAchievements` | `GET` | JWT cookie required | none | `backend/src/users/users.controller.ts` | array of all achievement definitions (`AchievementDto[]`) |
-| `/api/users/:id` | `GET` | JWT cookie required | numeric `id` | `backend/src/users/users.controller.ts` | one safe user object |
-| `/api/users/:id` | `PATCH` | JWT cookie required, self-only | `username?`, `bio?`, `avatar?` | `backend/src/users/users.controller.ts` | updated safe user object |
-| `/api/users/:id/history` | `GET` | JWT cookie required | numeric `id` | `backend/src/users/users.controller.ts` | array of finished matches via `getFinishedGamesHistory(userId)` |
-| `/api/users/:id/achievements` | `GET` | JWT cookie required | numeric `id` | `backend/src/users/users.controller.ts` | array of unlocked achievements with `unlockedAt` |
-| `/api/users/me/avatar` | `POST` | JWT cookie required | `multipart/form-data`, field `avatar` (binary) | `backend/src/users/users.controller.ts` | updated user object with new avatar |
-
-| Safe user fields | Real source |
-|---|---|
-| `id`, `email`, `username`, `bio`, `avatar`, `wins`, `losses`, `draws` | `safeUserSelect` in `backend/src/users/users.service.ts` |
 
 ```mermaid
 flowchart LR
@@ -46,21 +24,57 @@ flowchart LR
     UsersService --> Prisma
 ```
 
+| Route | Method | Params / body | Response |
+|---|---|---|---|
+| `/api/users` | `GET` | optional `limit`, `offset`, `search` | public user list |
+| `/api/users/leaderboard?sortBy=xp|wins|totalGames` | `GET` | optional sort | top 10 leaderboard |
+| `/api/users/allAchievements` | `GET` | none | all achievement definitions |
+| `/api/users/me/avatar` | `POST` | multipart field `avatar` | updated public user |
+| `/api/users/by-username/:username` | `GET` | exact username | public user |
+| `/api/users/:id/rank` | `GET` | numeric id | `{ rank, xp }` |
+| `/api/users/:id/achievements` | `GET` | numeric id | unlocked achievements |
+| `/api/users/:id/history` | `GET` | numeric id | persisted match history |
+| `/api/users/:id` | `GET` | numeric id | public user |
+| `/api/users/:id` | `PATCH` | `username?`, `bio?` | updated public user |
+
+## Response Shapes
+
+| Shape | Fields |
+|---|---|
+| Public user | `id`, `username`, `bio`, `avatar`, `wins`, `losses`, `draws`, `xp` |
+| Authenticated user | public fields plus `email`, `isTwoFactorEnabled`, `hasPassword` |
+| Leaderboard item | `id`, `username`, `xp`, `wins`, `totalGames` |
+| History item | `id`, `date`, `result`, `myScore`, `oppScore`, `opponent` |
+
+## Validation Rules
+
+| Field | Rule | Real file |
+|---|---|---|
+| `username` | 3..20 chars, letters/numbers/underscore only | `backend/src/users/dto/update-user.dto.ts` |
+| `bio` | max 180 chars | `backend/src/users/dto/update-user.dto.ts` |
+| `limit` | integer, min 0, capped to 100 in service | `backend/src/users/dto/get-users-query.dto.ts` |
+| `offset` | integer, min 0 | `backend/src/users/dto/get-users-query.dto.ts` |
+| `search` | 1..50 chars, trimmed in service | `backend/src/users/dto/get-users-query.dto.ts` |
+| avatar | PNG/JPEG/WebP, max 200 KB | `backend/src/users/avatar.constants.ts` |
+
+## Authorization Rules
+
+- `PATCH /api/users/:id` is self-only.
+- The controller checks `req.user.sub !== id` and throws `ERR_USER_UPDATE_FORBIDDEN`.
+- Avatar upload always uses the authenticated user id from the JWT.
+
+## Current Limits
+
+- Avatar data is stored as a base64 data URL in the `User.avatar` field.
+- Avatar upload rate limit is in memory.
+- `getUserByUsername()` uses exact username matching.
+
 ## Examples
 
 ```bash
-curl -i -c cookies.txt -X POST http://127.0.0.1:1024/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"nico@example.com","password":"secret123"}'
-```
-
-```bash
-curl -i -b cookies.txt http://127.0.0.1:1024/api/users
-curl -i -b cookies.txt http://127.0.0.1:1024/api/users/1
+curl -i -b cookies.txt "http://127.0.0.1:1024/api/users?search=dummy&limit=10&offset=0"
 curl -i -b cookies.txt "http://127.0.0.1:1024/api/users/leaderboard?sortBy=totalGames"
 curl -i -b cookies.txt http://127.0.0.1:1024/api/users/1/history
-curl -i -b cookies.txt http://127.0.0.1:1024/api/users/allAchievements
-curl -i -b cookies.txt http://127.0.0.1:1024/api/users/1/achievements
 ```
 
 ```bash

@@ -136,7 +136,7 @@ click node_game_controller "https://github.com/team-segfault-society-42/ft_trans
 click node_game_service "https://github.com/team-segfault-society-42/ft_transcendence/blob/dev/backend/src/modules/game/game.service.ts"
 click node_game_logic "https://github.com/team-segfault-society-42/ft_transcendence/blob/dev/backend/src/modules/game/game.logic.ts"
 click node_matches_service "https://github.com/team-segfault-society-42/ft_transcendence/blob/dev/backend/src/modules/game/matches.service.ts"
-click node_achievements_service "https://github.com/team-segfault-society-42/ft_transcendence/blob/dev/backend/src/modules/game/achievements.service.ts"
+click node_achievements_service "https://github.com/team-segfault-society-42/ft_transcendence/blob/dev/backend/src/modules/game/achievement/achievements.service.ts"
 click node_prisma_module "https://github.com/team-segfault-society-42/ft_transcendence/tree/dev/backend/src/prisma"
 click node_db_schema "https://github.com/team-segfault-society-42/ft_transcendence/blob/dev/backend/prisma/schema.prisma"
 click node_postgres "https://github.com/team-segfault-society-42/ft_transcendence/tree/dev/database"

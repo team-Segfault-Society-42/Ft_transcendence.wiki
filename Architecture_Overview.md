@@ -2,65 +2,113 @@
 
 ## TL;DR
 
-- Real browser entry point:
-  - dev proxy -> `proxy/nginx.dev.conf`
-  - prod proxy -> `proxy/nginx.conf`
-- Real frontend entry point:
-  - routes -> `frontend/src/App.tsx`
-  - shared shell -> `frontend/src/components/layout/Dashboard.tsx`
-- Real backend entry point:
-  - module wiring -> `backend/src/app.module.ts`
-  - global auth guard -> `backend/src/auth/jwt-auth.guard.ts`
-- Real DB entry point:
-  - models -> `backend/prisma/schema.prisma`
-  - runtime adapter -> `backend/src/prisma/prisma.service.ts`
-  - DB bootstrap -> `database/init.sh`
+- Browser entry point:
+  - dev -> `http://127.0.0.1:1024`
+  - prod -> `https://<DOMAIN>:8443`
+- Nginx owns the public routing:
+  - `/` -> frontend
+  - `/api/` -> backend REST
+  - `/socket.io/` -> backend Socket.IO
+- Frontend entry:
+  - `frontend/src/main.tsx`
+  - `frontend/src/App.tsx`
+  - `frontend/src/components/layout/Dashboard.tsx`
+- Backend entry:
+  - `backend/src/main.ts`
+  - `backend/src/app.module.ts`
+- Database entry:
+  - `backend/prisma/schema.prisma`
+  - `backend/src/prisma/prisma.service.ts`
 
 ## Technical Contract
 
 ```mermaid
 flowchart LR
-    Browser --> Proxy["proxy/nginx*.conf"]
-    Proxy --> Frontend["frontend/src/App.tsx"]
-    Proxy --> Backend["backend/src/app.module.ts"]
-    Backend --> Auth["backend/src/auth/*"]
-    Backend --> Users["backend/src/users/*"]
-    Backend --> Game["backend/src/modules/game/*"]
-    Backend --> Prisma["backend/src/prisma/prisma.service.ts"]
-    Prisma --> Postgres["backend/prisma/schema.prisma"]
+    Browser["Browser"]
+    Proxy["Nginx proxy\nproxy/nginx*.conf"]
+    Frontend["React frontend\nfrontend/src/App.tsx"]
+    Backend["NestJS backend\nbackend/src/app.module.ts"]
+    Prisma["PrismaService\nbackend/src/prisma/prisma.service.ts"]
+    DB["PostgreSQL\nbackend/prisma/schema.prisma"]
+
+    Browser --> Proxy
+    Proxy --> Frontend
+    Proxy --> Backend
+    Backend --> Prisma
+    Prisma --> DB
+
+    Backend --> Auth["AuthModule"]
+    Backend --> Users["UsersModule"]
+    Backend --> Friends["FriendsModule"]
+    Backend --> Game["GameModule"]
+    Backend --> Chat["ChatModule"]
+    Backend --> Presence["PresenceModule"]
 ```
 
 | Layer | Real file | Role |
 |---|---|---|
-| Proxy | `proxy/nginx.dev.conf` | Dev: `/` -> Vite, `/api/` -> backend, `/socket.io/` -> backend |
-| Proxy | `proxy/nginx.conf` | Prod: HTTP -> HTTPS redirect, same `/api/` and `/socket.io/` routing |
-| Frontend routes | `frontend/src/App.tsx` | Mounts `/`, `/game`, `/game/:gameId`, `/profile`, `/history`, `/privacy`, `/terms`, `/leaderboard` |
-| Shared frontend shell | `frontend/src/components/layout/Dashboard.tsx` | Loads current user, renders `Sidebar`, `Topbar`, `Footer`, `AuthModal`, `Outlet` |
-| Backend root | `backend/src/app.module.ts` | Imports `UsersModule`, `AuthModule`, `GameModule`, `PrismaModule`, registers `APP_GUARD` |
-| Auth | `backend/src/auth/*` | Register, login, logout, OAuth, JWT guard |
-| Users | `backend/src/users/*` | `GET /users`, `GET /users/:id`, `PATCH /users/:id`, `GET /users/leaderboard` |
-| Game | `backend/src/modules/game/*` | In-memory live game + DB save on finished states |
-| Database | `backend/prisma/schema.prisma` | `User`, `OAuthAccount`, `Game`, `Move` |
+| React mount | `frontend/src/main.tsx` | Loads CSS, i18n, `BrowserRouter`, and `App` |
+| Routes | `frontend/src/App.tsx` | Mounts all pages inside `Dashboard` |
+| Layout shell | `frontend/src/components/layout/Dashboard.tsx` | Loads session, starts presence socket, renders sidebar/topbar/footer/chat |
+| HTTP client | `frontend/src/services/api.ts` | Uses `baseURL: "/api/"` and `withCredentials: true` |
+| Backend bootstrap | `backend/src/main.ts` | CORS, cookies, validation pipe, Swagger |
+| Backend module map | `backend/src/app.module.ts` | Imports auth, users, friends, game, chat, presence, prisma |
+| Global auth | `backend/src/auth/jwt-auth.guard.ts` | Protects HTTP routes and Socket.IO gateways unless `@Public()` |
+| DB access | `backend/src/prisma/prisma.service.ts` | Creates Prisma client with Postgres adapter |
+| Schema | `backend/prisma/schema.prisma` | Models and relations |
 
-| Request type | Path seen by browser | Proxy behavior | Backend path |
-|---|---|---|---|
-| Frontend page | `/profile` | Sent to frontend container | n/a |
-| REST API | `/api/auth/me` | `/api/` prefix stripped | `/auth/me` |
-| WebSocket | `/socket.io/` | Upgraded and proxied | Socket.IO gateway |
+## Request Flow
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant N as Nginx
+    participant F as Frontend
+    participant API as NestJS
+    participant DB as Postgres
+
+    B->>N: GET /
+    N->>F: proxy to frontend
+    F-->>B: React app
+    B->>N: GET /api/auth/session
+    N->>API: GET /auth/session
+    API-->>B: session JSON
+    B->>N: WebSocket /socket.io/?namespace=/presence
+    N->>API: Socket.IO upgrade
+    API->>DB: Prisma query when needed
+```
+
+| Browser path | Proxy behavior | Backend path |
+|---|---|---|
+| `/profile` | frontend route | none |
+| `/api/auth/session` | strip `/api/` | `/auth/session` |
+| `/api/users/1/history` | strip `/api/` | `/users/1/history` |
+| `/socket.io/` | WebSocket upgrade to backend | namespace decides `/game`, `/chat`, or `/presence` |
+
+## Runtime Modules
+
+| Module | Real files | Current responsibility |
+|---|---|---|
+| Auth | `backend/src/auth/*` | Register, login, session, logout, OAuth 42, 2FA, password/email update |
+| Users | `backend/src/users/*` | Public profiles, avatar upload, leaderboard, rank, history, achievements |
+| Friends | `backend/src/friends/*` | Friend request lifecycle and accepted friends |
+| Presence | `backend/src/presence/*` | Online status, friend status events, active game events |
+| Game | `backend/src/modules/game/*` | In-memory live games, game socket, persistence of finished games |
+| Chat | `backend/src/modules/chat/*` | Authenticated global realtime chat |
+| Prisma | `backend/src/prisma/*` | Database client |
+
+## Current Limits
+
+- Live game state is not stored in the database while the match is active.
+- Chat messages are not persisted.
+- Presence and active game maps are in memory.
+- Production HTTPS uses a self-signed certificate generated by `proxy/Dockerfile`.
+- Browser support is implemented with normal React/Vite output; manual Chrome checks are still useful after UI changes.
 
 ## Examples
 
 ```bash
-make up
-curl -I http://127.0.0.1:1024
-curl -I http://127.0.0.1:1024/api/api-docs
-```
-
-```bash
-rg -n "Routes|Dashboard" frontend/src/App.tsx frontend/src/components/layout/Dashboard.tsx
-rg -n "APP_GUARD|JwtAuthGuard" backend/src/app.module.ts backend/src/auth/jwt-auth.guard.ts
-```
-
-```bash
+rg -n "imports:|APP_GUARD" backend/src/app.module.ts
+rg -n "Route path" frontend/src/App.tsx
 rg -n "location /api/|location /socket.io/" proxy/nginx.dev.conf proxy/nginx.conf
 ```

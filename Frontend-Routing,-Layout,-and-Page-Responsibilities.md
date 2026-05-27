@@ -2,67 +2,77 @@
 
 ## TL;DR
 
-- Real route file: `frontend/src/App.tsx`
-- Real shared layout file: `frontend/src/components/layout/Dashboard.tsx`
-- Mounted routes:
-  - `/`
-  - `/game`
-  - `/game/:gameId`
-  - `/profile`
-  - `/history`
-  - `/privacy`
-  - `/terms`
-  - `/leaderboard`
-- `Sidebar.tsx` still contains `/friends` and `/chat`, but those routes are not mounted
+- Real route file: `frontend/src/App.tsx`.
+- Real shared layout file: `frontend/src/components/layout/Dashboard.tsx`.
+- All visible pages are mounted inside `Dashboard`.
+- `Dashboard` is also responsible for:
+  - session check
+  - presence socket connection
+  - friends and active game preload
+  - chat drawer
+  - auth modal
 
-## Technical Contract
-
-| Route | Real page file | Current status |
-|---|---|---|
-| `/` | `frontend/src/pages/Home.tsx` | mounted and used |
-| `/game` | `frontend/src/pages/Game.tsx` | mounted, but no `gameId` in URL |
-| `/game/:gameId` | `frontend/src/pages/Game.tsx` | real playable route |
-| `/profile` | `frontend/src/pages/Profile.tsx` | mounted and uses outlet user context |
-| `/history` | `frontend/src/pages/History.tsx` | mounted, but calls missing backend history route |
-| `/privacy` | `frontend/src/pages/Privacy.tsx` | mounted static page |
-| `/terms` | `frontend/src/pages/Terms.tsx` | mounted static page |
-| `/leaderboard` | `frontend/src/pages/Leaderboard.tsx` | mounted and calls leaderboard endpoint |
-
-| Layout responsibility | Real file | Current behavior |
-|---|---|---|
-| current user load | `frontend/src/components/layout/Dashboard.tsx` | `getMe()` on mount |
-| login/signup modal state | `frontend/src/components/layout/Dashboard.tsx` | local `activeModal` |
-| outlet user context | `frontend/src/components/layout/Dashboard.tsx` | passes `[user, setUser]` |
-| sidebar nav | `frontend/src/components/layout/Sidebar.tsx` | renders links, including non-mounted `/friends` and `/chat` |
-| top bar actions | `frontend/src/components/layout/Topbar.tsx` | login, logout, 42 OAuth, language switch |
-| footer links | `frontend/src/components/layout/Footer.tsx` | `/privacy` and `/terms` |
+## Route Tree
 
 ```mermaid
 flowchart TD
     App["App.tsx"] --> Dashboard["Dashboard.tsx"]
-    Dashboard --> Home["Home.tsx"]
-    Dashboard --> Game["Game.tsx"]
-    Dashboard --> Profile["Profile.tsx"]
-    Dashboard --> History["History.tsx"]
-    Dashboard --> Leaderboard["Leaderboard.tsx"]
-    Dashboard --> Privacy["Privacy.tsx"]
-    Dashboard --> Terms["Terms.tsx"]
+    Dashboard --> Home["/"]
+    Dashboard --> Play["/play"]
+    Dashboard --> Spectate["/spectate"]
+    Dashboard --> Game["/game/:gameId"]
+    Dashboard --> Profile["/profile and /profile/:username"]
+    Dashboard --> Settings["/settings"]
+    Dashboard --> Friends["/friends"]
+    Dashboard --> History["/history"]
+    Dashboard --> Leaderboard["/leaderboard"]
+    Dashboard --> Rules["/rules"]
+    Dashboard --> Static["/privacy and /terms"]
+    Dashboard --> TwoFactor["/two-factor"]
+    Dashboard --> NotFound["*"]
 ```
+
+## Page Responsibilities
+
+| Route | Page file | Main API/store usage |
+|---|---|---|
+| `/` | `frontend/src/pages/Home.tsx` | home cards, active game display |
+| `/play` | `frontend/src/pages/Play.tsx` | `gameApi`, `liveGamesStore`, `activeGameStore` |
+| `/spectate` | `frontend/src/pages/LiveGames.tsx` | `liveGamesStore` |
+| `/game/:gameId` | `frontend/src/pages/Game.tsx` | `/game` socket, `gameStore` |
+| `/profile` | `frontend/src/pages/Profile.tsx` | user service, achievements, rank, friends actions |
+| `/profile/:username` | `frontend/src/pages/Profile.tsx` | `getUserByUsername()` |
+| `/settings` | `frontend/src/pages/Settings.tsx` | update profile, avatar, 2FA, email, password |
+| `/leaderboard` | `frontend/src/pages/Leaderboard.tsx` | `getLeaderboard()` |
+| `/friends` | `frontend/src/pages/Friends.tsx` | friends service, friends store, presence store |
+| `/history` | `frontend/src/pages/History.tsx` | `getUserHistory()` |
+| `/rules` | `frontend/src/pages/Rules.tsx` | static rules UI |
+| `/privacy` | `frontend/src/pages/Privacy.tsx` | translated static policy |
+| `/terms` | `frontend/src/pages/Terms.tsx` | translated static terms |
+| `/two-factor` | `frontend/src/pages/TwoFactorLogin.tsx` | `completeTwoFactorLogin()` |
+
+## Layout Responsibilities
+
+| Responsibility | Real file | Notes |
+|---|---|---|
+| session check | `Dashboard.tsx` | calls `userService.getSession()` |
+| user context | `Dashboard.tsx` | passes `[user, setUser]` through `Outlet` context |
+| auth modal | `Dashboard.tsx`, `AuthModal.tsx`, `AuthForm.tsx` | login/register |
+| presence socket | `Dashboard.tsx`, `presenceSocket.ts` | connects only when user exists |
+| friends preload | `Dashboard.tsx`, `friendsStore.ts` | loads friends and requests |
+| active game preload | `Dashboard.tsx`, `activeGameStore.ts` | used to redirect when game starts |
+| chat drawer | `Dashboard.tsx`, `Chatbar.tsx`, `BasicChat.tsx` | available only for logged-in users |
+| responsive sidebar | `Sidebar.tsx` | desktop fixed, mobile drawer |
+
+## Current Limits
+
+- Some pages show a "not connected" state instead of redirecting.
+- Route protection is mostly UI-level. Backend auth is still the real protection.
+- `Sidebar.tsx` uses `/Rules` with uppercase `R`; React Router generally matches paths case-insensitively in normal usage, but the mounted route is `/rules`.
 
 ## Examples
 
-```ts
-<Route element={<Dashboard />}>
-  <Route path="/" element={<Home />} />
-  <Route path="/game/:gameId" element={<Game />} />
-  <Route path="/leaderboard" element={<LeaderBoard />} />
-</Route>
-```
-
-```ts
-const [user, setUser] = useOutletContext<[User | null, React.Dispatch<React.SetStateAction<User | null>>]>();
-```
-
 ```bash
-rg -n "friends|chat|leaderboard" frontend/src/components/layout/Sidebar.tsx frontend/src/App.tsx
+rg -n "Route path|Dashboard" frontend/src/App.tsx frontend/src/components/layout/Dashboard.tsx
+rg -n "Outlet context|useOutletContext" frontend/src
 ```

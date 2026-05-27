@@ -1,116 +1,83 @@
 # Current Schema and Data Ownership
 
 ## TL;DR
-- Real Prisma schema file: `backend/prisma/schema.prisma`
+
+- Real Prisma schema: `backend/prisma/schema.prisma`.
 - Current models:
   - `User`
   - `OAuthAccount`
   - `Game`
   - `Move`
   - `UserAchievement`
-- Live game state is still in memory in `backend/src/modules/game/game.service.ts`
-- Finished matches and move history are persisted through `backend/src/modules/game/matches.service.ts`
+  - `Friend`
+- Live game state is still in memory in `backend/src/modules/game/game.service.ts`.
+- Finished matches and move history are persisted by `backend/src/modules/game/matches.service.ts`.
 
 ## Technical Contract
 
-| Model | Real file | Owned by | Written from |
-|---|---|---|---|
-| `User` | `backend/prisma/schema.prisma` | auth, users, matches | `AuthService`, `UsersService`, `MatchesService` |
-| `OAuthAccount` | `backend/prisma/schema.prisma` | OAuth | `OAuthService` |
-| `Game` | `backend/prisma/schema.prisma` | finished match persistence | `MatchesService.recordMatch()` |
-| `Move` | `backend/prisma/schema.prisma` | finished move history | `MatchesService.recordMatch()` |
-| `UserAchievement` | `backend/prisma/schema.prisma` | achievement persistence | `AchievementService` |
+| Model | Owned by | Written from |
+|---|---|---|
+| `User` | auth, users, game stats | `AuthService`, `OAuthService`, `UsersService`, `MatchesService`, `TwoFactorService` |
+| `OAuthAccount` | OAuth | `OAuthService` |
+| `Game` | finished match persistence | `MatchesService.recordMatch()` |
+| `Move` | finished move history | `MatchesService.recordMatch()` |
+| `UserAchievement` | achievement persistence | `AchievementsService` |
+| `Friend` | friendship system | `FriendsService` |
 
-| `User` field | Type | Current source of truth |
+## User Fields
+
+| Field | Type | Current source |
 |---|---|---|
 | `id` | `Int` | Postgres primary key |
-| `email` | `String` | auth login identity |
-| `passwordHash` | `String?` | local auth only, nullable for OAuth-only users |
-| `username` | `String` | public user identity |
-| `bio` | `String?` | profile edit |
-| `avatar` | `String` | profile / OAuth |
-| `wins` | `Int` | `MatchesService` transaction |
-| `losses` | `Int` | `MatchesService` transaction |
-| `draws` | `Int` | `MatchesService` transaction |
-| `xp` | `Int` | `MatchesService` transaction |
-| `totalGames` | `Int` | `MatchesService` transaction |
-| `achievements` | relation | `UserAchievement[]` |
+| `email` | `String` | login identity, account settings |
+| `passwordHash` | `String?` | bcrypt hash for local auth, nullable for OAuth-only users |
+| `username` | `String` | public identity |
+| `bio` | `String?` | profile/settings |
+| `avatar` | `String` | profile, OAuth avatar, uploaded base64 data URL |
+| `wins`, `losses`, `draws` | `Int` | `MatchesService` transaction |
+| `xp`, `totalGames` | `Int` | `MatchesService` transaction |
+| `isTwoFactorEnabled` | `Boolean` | `TwoFactorService` |
+| `twoFactorSecret`, `twoFactorTempSecret` | `String?` | `TwoFactorService` |
 
-| `Game` field | Type | Current source of truth |
+## Game And Move Fields
+
+| Model | Field | Meaning |
 |---|---|---|
-| `id` | `Int` | persisted DB id |
-| `player1Id` | `Int` | `saveGameToDB()` -> `recordMatch()` |
-| `player2Id` | `Int` | `saveGameToDB()` -> `recordMatch()` |
-| `player1` | relation | explicit `User` relation |
-| `player2` | relation | explicit `User` relation |
-| `winnerId` | `Int?` | nullable for draw |
-| `scoresP1` | `Int` | final persisted score |
-| `scoresP2` | `Int` | final persisted score |
-| `date` | `DateTime` | default `now()` |
-| `endReason` | `String?` | `win`, `draw`, `timeout`, `forfeit` in current game flow |
+| `Game` | `player1Id`, `player2Id` | persisted players, mapped from live X/O seats |
+| `Game` | `winnerId` | nullable for draw |
+| `Game` | `scoresP1`, `scoresP2` | persisted final score |
+| `Game` | `endReason` | `win`, `draw`, `timeout`, or seeded/legacy values |
+| `Move` | `position` | flat board index `r * 3 + c` |
+| `Move` | `moveOrder` | order in finished match |
+| `Move` | `playerId` | derived from move order parity |
 
-| `Move` field | Type | Current source of truth |
-|---|---|---|
-| `id` | `Int` | DB primary key |
-| `position` | `Int` | move index `r * 3 + c` history |
-| `moveOrder` | `Int` | order in finished match |
-| `gameId` | `Int` | persisted `Game.id` |
-| `playerId` | `Int` | derived in `MatchesService` from move order parity |
+## Friend Fields
 
-| `UserAchievement` field | Type | Current source of truth |
-|---|---|---|
-| `userId` | `Int` | composite PK — part 1 |
-| `key` | `String` | composite PK — part 2, maps to achievement identifier |
-| `unlockedAt` | `DateTime` | timestamp set on unlock |
-| `progress` | `Int?` | optional, for multi-step achievements |
-
-| Runtime id vs persisted id | Real source |
+| Field | Meaning |
 |---|---|
-| live room id is a UUID string | `backend/src/modules/game/game.service.ts` `creatGame()` |
-| persisted match id is an auto-increment `Int` | `backend/prisma/schema.prisma` model `Game` |
+| `senderId`, `receiverId` | original request direction |
+| `userAId`, `userBId` | normalized pair used for unique constraint |
+| `status` | `PENDING` or `ACCEPTED` |
+| `createdAt`, `updatedAt` | request/friendship timestamps |
 
-## Updated Data Models & Relationships
+## Runtime ID vs Persisted ID
 
-### 1. User Statistics & Progression
+| ID | Type | Source |
+|---|---|---|
+| live game id | UUID string | `GameService.createGame()` |
+| persisted game id | auto-increment `Int` | Prisma `Game.id` |
+| socket id | Socket.IO string | active WebSocket connection |
+| user id | auto-increment `Int` | Prisma `User.id` |
 
-The `User` model has been expanded to act as a single source of truth for player performance.
+## Current Limits
 
-- **Persistent stat fields:** `wins`, `losses`, `draws`, and `totalGames`. These are updated atomically via `MatchesService` transactions to ensure high-performance reads for the Leaderboard — no need to `COUNT` games at query time.
-- **XP system:** The `xp` field tracks player progression and is incremented alongside stats in the same transaction.
-- **Achievement link:** The `achievements` relation connects users to the `UserAchievement` table via a one-to-many relation on `userId`.
-
-### 2. Enhanced Match History (Game Model)
-
-The `Game` model now captures full result details instead of just raw IDs.
-
-- **Scoring:** `scoresP1` and `scoresP2` store the final match score at the time of persistence — the live score object from `game.service.ts` is snapshotted here.
-- **Winner tracking:** `winnerId` is an optional foreign key pointing to `User`. If `null`, the match is considered a draw.
-- **Termination logic:** `endReason` (String) describes how the game ended.
-- **Participants:** Explicit Prisma relations `player1` and `player2` link back to the `User` model, enabling typed joins without raw ID lookups.
-
-### 3. Achievement Persistence
-
-We transitioned to a flexible achievement tracking system instead of a hardcoded boolean array.
-
-- **`UserAchievement` model:** Uses a composite primary key `@@id([userId, key])`, so the same user cannot unlock the same achievement twice at the DB level.
-- **Key-based system:** The `key` field (String) maps to specific achievement identifiers defined in the backend code (e.g. `"first_win"`, `"win_streak_5"`). Adding new achievements only requires a new key constant — no schema migration needed.
-- **Metadata:** `unlockedAt` records the exact unlock timestamp. The optional `progress` field supports multi-step goals (e.g. "play 10 games" tracks `0..10` before unlocking).
+- Live game ids and persisted game ids are different concepts.
+- Runtime game state is not restored from DB after restart.
+- `Friend` stores relationship state, but chat messages are not stored.
 
 ## Examples
 
 ```bash
 sed -n '1,220p' backend/prisma/schema.prisma
-```
-```bash
-rg -n "recordMatch|saveGameToDB|OAuthAccount" backend/src backend/prisma/schema.prisma
-```
-```bash
-rg -n "AchievementKey\|'first_win'" backend/src
-```
-```ts
-// Current write owners
-// backend/src/auth/auth.service.ts -> create User
-// backend/src/users/users.service.ts -> update User
-// backend/src/modules/game/matches.service.ts -> create Game + Move, update User stats
-// backend/src/achievements/achievement.service.ts -> create/update UserAchievement
+rg -n "recordMatch|saveGameToDB|FriendStatus|UserAchievement" backend/src
 ```

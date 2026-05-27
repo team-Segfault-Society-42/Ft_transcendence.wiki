@@ -2,62 +2,102 @@
 
 ## TL;DR
 
-- Browser-facing API prefix is always `/api/...`
-- `proxy/nginx*.conf` strips `/api/` before forwarding to NestJS
-- Auth is global because `JwtAuthGuard` is registered in `backend/src/app.module.ts`
-- Public HTTP routes are only the ones marked `@Public()` in `backend/src/auth/*.ts`
-- Current REST routes are real routes from the code below, not guesses
+- Browser-facing API prefix is `/api/...`.
+- `proxy/nginx*.conf` removes `/api/` before forwarding to NestJS.
+- Auth is cookie-based with `access_token`.
+- Most routes require a valid JWT cookie because `JwtAuthGuard` is global.
+- Public routes are explicitly marked with `@Public()`.
 
-## Technical Contract
+## Request Flow
 
 ```mermaid
 flowchart LR
-    Browser["Browser / curl"] --> Proxy["/api/* on nginx"]
-    Proxy --> Nest["NestJS controller path"]
+    Browser["Browser / curl"] --> Proxy["Nginx /api/*"]
+    Proxy --> Nest["NestJS controller"]
     Nest --> Service
     Service --> Prisma
+    Prisma --> Postgres
 ```
 
-| Browser route | Method | Auth | Backend file | Notes |
-|---|---|---|---|---|
-| `/api/auth/register` | `POST` | Public | `backend/src/auth/auth.controller.ts` | Create user |
-| `/api/auth/login` | `POST` | Public | `backend/src/auth/auth.controller.ts` | Sets `access_token` cookie |
-| `/api/auth/logout` | `POST` | Public | `backend/src/auth/auth.controller.ts` | Clears `access_token` cookie |
-| `/api/auth/me` | `GET` | JWT cookie required | `backend/src/auth/auth.controller.ts` | Returns current user |
-| `/api/auth/42` | `GET` | Public | `backend/src/auth/oauth.controller.ts` | Start 42 OAuth |
-| `/api/auth/42/callback` | `GET` | Public | `backend/src/auth/oauth.controller.ts` | Validates `state`, sets cookie, redirects |
-| `/api/auth/google` | `GET` | Public | `backend/src/auth/oauth.controller.ts` | Route exists in code |
-| `/api/auth/google/callback` | `GET` | Public | `backend/src/auth/oauth.controller.ts` | Route exists in code |
-| `/api/users/leaderboard?sortBy=wins|xp` | `GET` | JWT cookie required | `backend/src/users/users.controller.ts` | Top 10 users |
-| `/api/users` | `GET` | JWT cookie required | `backend/src/users/users.controller.ts` | Safe user list |
-| `/api/users/:id` | `GET` | JWT cookie required | `backend/src/users/users.controller.ts` | Safe user by numeric id |
-| `/api/users/:id` | `PATCH` | JWT cookie required | `backend/src/users/users.controller.ts` | Allowed fields: `username`, `bio`, `avatar` |
-| `/api/game/create` | `POST` | JWT cookie required | `backend/src/modules/game/game.controller.ts` | Returns `{ "gameId": "uuid" }` |
-| `/api/game/:id` | `GET` | JWT cookie required | `backend/src/modules/game/game.controller.ts` | Returns current game state |
-| `/api/game/:id/history` | `GET` | JWT cookie required | `backend/src/modules/game/game.controller.ts` | Returns finished runtime history for one game id |
-| `/api/api-docs` | `GET` | Public | `backend/src/main.ts` | Swagger UI through proxy |
+## Public Routes
 
-| Important missing route | Why it matters |
-|---|---|
-| `/api/users/:id/history` | Frontend `userService.getUserHistory()` calls this route, but `backend/src/users/users.controller.ts` does not expose it |
+| Browser route | Method | Backend file | Notes |
+|---|---|---|---|
+| `/api/hello` | `GET` | `backend/src/app.controller.ts` | Simple backend reachability check |
+| `/api/auth/register` | `POST` | `backend/src/auth/auth.controller.ts` | Creates user and sets `access_token` |
+| `/api/auth/login` | `POST` | `backend/src/auth/auth.controller.ts` | Sets `access_token` or `2fa_pending` |
+| `/api/auth/logout` | `POST` | `backend/src/auth/auth.controller.ts` | Clears auth cookies and disconnects presence sockets |
+| `/api/auth/session` | `GET` | `backend/src/auth/auth.controller.ts` | Silent session check, no expected 401 before login |
+| `/api/auth/2fa/login` | `POST` | `backend/src/auth/auth.controller.ts` | Completes pending 2FA login |
+| `/api/auth/oauth/42` | `GET` | `backend/src/auth/oauth.controller.ts` | Starts 42 OAuth |
+| `/api/auth/oauth/42/callback` | `GET` | `backend/src/auth/oauth.controller.ts` | Validates state, creates session, redirects |
+| `/api/api-docs` | `GET` | `backend/src/main.ts` | Swagger UI through proxy |
+
+## Protected Auth Routes
+
+| Browser route | Method | Backend file | Notes |
+|---|---|---|---|
+| `/api/auth/me` | `GET` | `backend/src/auth/auth.controller.ts` | Returns current authenticated user |
+| `/api/auth/2fa/enable` | `POST` | `backend/src/auth/auth.controller.ts` | Generates QR code data URL |
+| `/api/auth/2fa/verify` | `POST` | `backend/src/auth/auth.controller.ts` | Enables 2FA after code verification |
+| `/api/auth/2fa/disable` | `POST` | `backend/src/auth/auth.controller.ts` | Disables 2FA after code verification |
+| `/api/auth/me/password` | `PATCH` | `backend/src/auth/auth.controller.ts` | Updates or sets password |
+| `/api/auth/me/email` | `PATCH` | `backend/src/auth/auth.controller.ts` | Updates email |
+
+## Users And Friends Routes
+
+| Browser route | Method | Backend file | Notes |
+|---|---|---|---|
+| `/api/users` | `GET` | `backend/src/users/users.controller.ts` | Paginated public users, optional `search` |
+| `/api/users/leaderboard?sortBy=xp|wins|totalGames` | `GET` | `backend/src/users/users.controller.ts` | Top 10 leaderboard |
+| `/api/users/allAchievements` | `GET` | `backend/src/users/users.controller.ts` | Static achievement definitions |
+| `/api/users/me/avatar` | `POST` | `backend/src/users/users.controller.ts` | Multipart avatar upload |
+| `/api/users/by-username/:username` | `GET` | `backend/src/users/users.controller.ts` | Public profile by exact username |
+| `/api/users/:id/rank` | `GET` | `backend/src/users/users.controller.ts` | Global XP rank |
+| `/api/users/:id/achievements` | `GET` | `backend/src/users/users.controller.ts` | Unlocked achievements |
+| `/api/users/:id/history` | `GET` | `backend/src/users/users.controller.ts` | Finished persisted match history |
+| `/api/users/:id` | `GET` | `backend/src/users/users.controller.ts` | Public profile by id |
+| `/api/users/:id` | `PATCH` | `backend/src/users/users.controller.ts` | Self-only public profile update |
+| `/api/friends/requests/:userId` | `POST` | `backend/src/friends/friends.controller.ts` | Send friend request |
+| `/api/friends/requests/incoming` | `GET` | `backend/src/friends/friends.controller.ts` | Incoming pending requests |
+| `/api/friends/requests/outgoing` | `GET` | `backend/src/friends/friends.controller.ts` | Outgoing pending requests |
+| `/api/friends/requests/:requestId` | `PATCH` | `backend/src/friends/friends.controller.ts` | Accept or decline |
+| `/api/friends` | `GET` | `backend/src/friends/friends.controller.ts` | Accepted friends |
+| `/api/friends/status` | `GET` | `backend/src/friends/friends.controller.ts` | Friend online/game status |
+| `/api/friends/:friendshipId` | `DELETE` | `backend/src/friends/friends.controller.ts` | Remove accepted friend |
+
+## Game Routes
+
+| Browser route | Method | Backend file | Notes |
+|---|---|---|---|
+| `/api/game/create` | `POST` | `backend/src/modules/game/game.controller.ts` | Creates waiting game and reserves X |
+| `/api/game/active` | `GET` | `backend/src/modules/game/game.controller.ts` | Current user's active game or `null` |
+| `/api/game/liveGames` | `GET` | `backend/src/modules/game/game.controller.ts` | Waiting games to join and playing games to spectate |
+| `/api/game/:id` | `GET` | `backend/src/modules/game/game.controller.ts` | In-memory game state |
+| `/api/game/:id/leave` | `POST` | `backend/src/modules/game/game.controller.ts` | Cancel waiting game or mark finished game as left |
+| `/api/game/:id/history` | `GET` | `backend/src/modules/game/game.controller.ts` | Runtime history for finished in-memory game |
+
+## Current Limits
+
+- Socket events are not listed as REST routes. See `Socket.IO-Architecture.md`.
+- `/api/game/:id/history` reads the active in-memory game, not the persisted `Game` table.
+- `/api/users/:id/history` reads persisted finished games from PostgreSQL.
 
 ## Examples
 
 ```bash
-curl -i -X POST http://127.0.0.1:1024/api/auth/register \
+curl -i -c cookies.txt -X POST http://127.0.0.1:1024/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"nico@example.com","password":"secret123","username":"nico42"}'
+  -d '{"email":"nico@example.com","password":"Secret123"}'
 ```
 
 ```bash
-curl -i -c cookies.txt -X POST http://127.0.0.1:1024/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"nico@example.com","password":"secret123"}'
-curl -i -b cookies.txt http://127.0.0.1:1024/api/auth/me
+curl -i -b cookies.txt http://127.0.0.1:1024/api/auth/session
 curl -i -b cookies.txt "http://127.0.0.1:1024/api/users/leaderboard?sortBy=xp"
+curl -i -b cookies.txt http://127.0.0.1:1024/api/friends/status
 ```
 
 ```bash
 curl -i -b cookies.txt -X POST http://127.0.0.1:1024/api/game/create
-curl -i http://127.0.0.1:1024/api/api-docs
+curl -i -b cookies.txt http://127.0.0.1:1024/api/game/liveGames
 ```

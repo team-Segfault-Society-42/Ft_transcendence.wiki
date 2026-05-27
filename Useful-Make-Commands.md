@@ -2,30 +2,48 @@
 
 ## TL;DR
 
-- Normal dev start: `make setup`, then `make up`
-- Normal prod start: `make prod`
-- Inspect state: `make ps`, `make logs-back`, `make logs-proxy`
-- Full reset without deleting `.env` manually: `make reset`
-- Full wipe including `.env`, secrets, and DB data: `make nuke`
+- Normal dev start:
+  - `make setup`
+  - `make up`
+- Normal prod-like start:
+  - `make prod`
+- Inspect state:
+  - `make ps`
+  - `make logs-back`
+  - `make logs-proxy`
+- Reset local dev stack:
+  - `make reset`
+- Full wipe:
+  - `make nuke`
 
-## Technical Contract
+## Commands
 
-| Command | Real effect | Safe moment to use |
+| Command | Real effect | Use when |
 |---|---|---|
-| `make setup` | generates `.env` and `secrets/*` from `make/setup.mk` | first clone or broken local config |
-| `make up` | `docker compose -p dev -f compose.yaml -f compose.dev.yaml up -d` | normal dev run |
-| `make build` | builds dev images only | before `make up` if you want build feedback |
-| `make no-cache` | rebuilds dev images without cache | Docker cache issues |
-| `make re` | `down` -> `build` -> `up` | restart dev stack cleanly |
-| `make reset` | `down -v` -> no-cache build -> `up` | reset dev DB volume and images |
-| `make prod` | `docker compose -p prod -f compose.yaml -f compose.prod.yaml up -d` | prod-like local run |
-| `make down` / `make p-down` | stops containers | stop stack only |
-| `make downv` / `make p-downv` | stops containers and removes volumes | when you want to erase DB volume |
-| `make ps` / `make p-ps` | shows running services | quick status |
-| `make logs-back` | backend logs | API/auth/game debugging |
-| `make logs-db` | DB logs | bootstrap or Postgres issues |
-| `make clean` | prunes stopped containers, dangling images, networks, build cache | disk cleanup |
-| `make nuke` | removes dev+prod containers, volumes, local images, `.env`, secret files | start from zero |
+| `make setup` | creates `.env.dev`, `.env.prod`, and `secrets/*` | first clone or broken local config |
+| `make up` | starts dev stack with `compose.yaml` + `compose.dev.yaml` | normal dev run |
+| `make build` | builds dev images | check Dockerfile/dependency changes |
+| `make no-cache` | builds dev images without cache | cache looks broken |
+| `make re` | `down` -> `build` -> `up` | rebuild and restart dev |
+| `make reset` | `downv` -> `no-cache` -> `up` | wipe dev DB volume and rebuild |
+| `make prod` | starts prod-like stack with `compose.yaml` + `compose.prod.yaml` | HTTPS/prod build check |
+| `make down` | stops dev stack | stop containers |
+| `make downv` | stops dev stack and removes volumes | reset dev DB data |
+| `make p-down` | stops prod stack | stop prod-like containers |
+| `make p-downv` | stops prod stack and removes volumes | reset prod-like DB data |
+| `make down-all` | stops dev and prod stacks | clean stop |
+| `make ps` | shows dev and prod service status | check what is running |
+| `make logs` | dev logs for all services | general debugging |
+| `make logs-back` | dev backend logs | API/auth/game debugging |
+| `make logs-front` | dev frontend logs | Vite/frontend debugging |
+| `make logs-proxy` | dev proxy logs | routing/debugging |
+| `make logs-db` | dev DB logs | database startup/debugging |
+| `make p-logs-back` | prod backend logs | prod-like debugging |
+| `make swagger` | prints Swagger URLs from env files | find API docs URL |
+| `make prisma` | runs Prisma Studio in dev backend | inspect DB |
+| `make seed` | runs Prisma seed in running stacks | restore dummy data |
+| `make clean` | prunes Docker stopped/dangling resources | disk cleanup |
+| `make nuke` | removes stacks, volumes, images, env files, and secrets | start from zero |
 
 ## Examples
 
@@ -43,6 +61,5 @@ make up
 
 ```bash
 make prod
-make p-ps
 make p-logs-back
 ```

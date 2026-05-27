@@ -1,157 +1,103 @@
 # Game API and Socket Events Quick Reference
 
-## Why Sockets?
+## TL;DR
 
-Think of it like this:
-- **`fetch` (HTTP)** = SMS: you send a message, wait for a reply, connection drops.
-- **Socket.IO** = phone call: the line stays open. The server can push data to you at any time, without you asking first.
+- REST base path: `/api/game`.
+- Socket namespace: `/game`.
+- Socket path through Nginx: `/socket.io/`.
+- Auth comes from the HttpOnly `access_token` cookie.
+- User identity comes from `client.data.user.sub`, not from the event payload.
 
-The game board must update for every player and spectator on every move. Polling with `fetch` would be too slow and wastes bandwidth. Sockets push each `game_updated` to everyone in the room instantly.
+## REST Contract
 
-## Connection
+| Route | Method | Payload | Result |
+|---|---|---|---|
+| `/api/game/create` | `POST` | none | `{ gameId }` |
+| `/api/game/active` | `GET` | none | current active game summary or `null` |
+| `/api/game/liveGames` | `GET` | none | `{ waiting, playing }` |
+| `/api/game/:id` | `GET` | route `id` | current in-memory `GameState` |
+| `/api/game/:id/leave` | `POST` | route `id` | cancels waiting game or marks finished game as left |
+| `/api/game/:id/history` | `GET` | route `id` | finished runtime move history |
 
-```ts
-import { io } from "socket.io-client";
-
-// Default namespace ("/") — no custom path needed
-// Cookies are sent automatically thanks to withCredentials
-const socket = io(window.location.origin, {
-  transports: ["websocket"],
-  withCredentials: true,
-});
-```
-
-> The JWT is read from the `access_token` cookie at handshake time. You never pass it manually.
-> The guard (`JwtAuthGuard`) rejects the connection if the cookie is missing or expired — you will get a 401 disconnect, not a socket event.
-
-## Source of truth
-
-- `userId` is read on the server from `client.data.user.sub`
-- `client.data.user` is filled by `JwtAuthGuard`
-- `client.id` is only used to route the current socket
-- play permission uses `getPlayerRoleByUserId()`
-
-## Cycle
+## Socket Contract
 
 ```mermaid
 flowchart LR
-    A[Socket connect]
-    B[JWT check]
-    C[join_game]
-    D[play_move]
-    E[Game finished]
-    F[saveGameToDB]
-
-    A --> B --> C --> D --> E --> F
+    Connect["connect /game"] --> Join["join_game"]
+    Join --> Updated["game_updated"]
+    Updated --> Move["play_move"]
+    Move --> Updated
+    Updated --> Finished["finished"]
+    Finished --> Replay["request_replay"]
+    Replay --> Updated
 ```
 
-## Contract
+| Event | Direction | Payload | Notes |
+|---|---|---|---|
+| `join_game` | client -> server | `{ gameId }` | user id comes from JWT cookie |
+| `joined_as` | server -> client | `{ role: "X" | "O" | "spectator" }` | assigned role |
+| `game_updated` | server -> client | full `GameState` plus `spectatCnt` | sent to the room |
+| `play_move` | client -> server | `{ gameId, r, c }` | row/column are 0..2 |
+| `request_replay` | client -> server | `{ gameId }` | only X/O after finish |
+| `role_updated` | server -> client | `{ role }` | sent after replay swaps seats |
+| `leave_game` | client -> server | `{ gameId }` | same rule as REST leave |
+| `game_error` | server -> client | `{ code }` | stable backend error code |
 
-| Event | Direction | Payload | Description |
-| --- | --- | --- | --- |
-| `POST /api/game/create` | `C->S` | `{}` | Create one runtime match in `activeGame`. |
-| `POST /api/game/create` | `S->C` | `{ "gameId": "550e8400-e29b-41d4-a716-446655440000" }` | Return the room id. |
-| `GET /api/game/:id` | `C->S` | `{ "id": "550e8400-e29b-41d4-a716-446655440000" }` | Read the current runtime `GameState`. |
-| `GET /api/game/:id` | `S->C` | `{ "status": "playing", "currentPlayer": "X" }` | Current runtime snapshot. |
-| `GET /api/game/:id/history` | `C->S` | `{ "id": "550e8400-e29b-41d4-a716-446655440000" }` | Read runtime history for a finished match. |
-| `GET /api/game/:id/history` | `S->C` | `{ "gameId": "550e8400-e29b-41d4-a716-446655440000", "movesGameHistory": [0,4,1,3,2], "winner": "X", "endReason": "win" }` | Return history only if `status === "finished"`. |
-| `join_game` | `C->S` | `{ "gameId": "550e8400-e29b-41d4-a716-446655440000" }` | Join one room. `userId` comes from the JWT, not from the payload. |
-| `joined_as` | `S->C` | `{ "role": "X" }` | Assigned role: `X`, `O`, or `spectator`. |
-| `game_updated` | `S->C` | `{ "board": (null\|"X"\|"O")[][], "status": "waiting"\|"playing"\|"finished", "currentPlayer": "X"\|"O", "winner": null\|"X"\|"O", "endReason": null\|"win"\|"draw"\|"timeout"\|"forfeit", "moveCount": 2, "players": {...}, "scores": {...}, "playerProfiles": {...}, "spectatCnt": 1, ... }` | Full `GameState` spread. **See expanded payload below.** |
-| `play_move` | `C->S` | `{ "gameId": "550e8400-e29b-41d4-a716-446655440000", "r": 1, "c": 2 }` | Try one move. Server validates everything. |
-| `request_replay` | `C->S` | `{ "gameId": "550e8400-e29b-41d4-a716-446655440000" }` | Replay vote after game over. |
-| `game_error` | `S->C` | `{ "message": "It is not your turn" }` | Business error emitted by gateway/service. |
+## GameState Shape
 
-## Server rules
+| Field | Meaning |
+|---|---|
+| `board` | 3x3 array with `null`, `"X"`, or `"O"` |
+| `currentPlayer` | player whose turn it is |
+| `status` | `waiting`, `playing`, or `finished` |
+| `winner` | `X`, `O`, or `null` |
+| `endReason` | `win`, `draw`, `timeout`, `forfeit`, or `null` |
+| `moveCount` | total moves played in this live game |
+| `queuIdx` | visible move queue, max 6 positions |
+| `toDisapear` | flat index of next cell to disappear, or `-1` |
+| `lastMove` | timestamp used for turn timer |
+| `players` | X/O seats with `ownerUserId` and `socketIds` |
+| `replayVotes` | X/O replay votes |
+| `playerProfiles` | public X/O profile data |
+| `movesGameHistory` | full flat move history |
+| `spectatCnt` | spectator count added by gateway |
+| `playerLeft` | X/O flag used by end popup after a player leaves finished game |
 
-- `join_game`
-  - reclaim seat if `ownerUserId` already matches
-  - otherwise assign `X`, then `O`, then `spectator`
+## Server Validation
 
-- `play_move`
-  - reject if game does not exist
-  - reject if `status !== "playing"`
-  - reject spectators
-  - reject wrong turn
-  - reject invalid or occupied cell
-  - trigger `timeout` if more than 30s passed since `lastMove`
+| Action | Checks |
+|---|---|
+| create | user must not already have an active non-finished game |
+| join | game must exist; user cannot be active in another game |
+| move | game exists, status playing, player role, correct turn, timeout, valid empty cell |
+| replay | game finished, requester is X or O |
+| leave | waiting creator can cancel; playing game throws `ERR_GAME_CANT_LEAVE_PLAYING` |
 
-- `request_replay`
-  - only for `X` or `O`
-  - only after game over
-  - full reset when both votes are present
+## DB Save
 
-- `disconnect`
-  - set `socketId = null`
-  - keep `ownerUserId`
-  - start a 20s reconnect window
-  - on failure: `forfeit` + DB save
+`saveGameToDB()` calls `MatchesService.recordMatch()` when both player profiles exist.
 
-## DB save
+It writes:
+- one `Game`
+- many `Move`
+- `wins`, `losses`, `draws`, `xp`, `totalGames`
+- achievements through `AchievementsService`
 
-`saveGameToDB()` is called on:
-- `win`
-- `draw`
-- `timeout`
-- `forfeit`
+## Current Limits
 
-`MatchesService.recordMatch()` writes:
-- `Game`
-- `Move[]`
-- `wins/losses/draws/xp`
+- Socket event payloads are manually typed in frontend/backend.
+- Active games are in memory.
+- There is no automatic matchmaking queue.
 
-## Frontend emit
+## Examples
 
 ```ts
-const r = Math.floor(index / 3);
-const c = index % 3;
-
-client.emit("play_move", {
-  gameId,
-  r,
-  c,
+const client = io(`${window.location.origin}/game`, {
+  path: "/socket.io/",
+  transports: ["websocket"],
+  withCredentials: true,
 });
-```
 
-## Full `game_updated` Payload
-
-Every `game_updated` event sends the full `GameState` object plus `spectatCnt`.
-This is the exact shape — copy it into your TypeScript types:
-
-```ts
-// board[r][c] — null = empty, "X"/"O" = that player's mark
-// Example: board[1][2] is row 1, column 2
-{
-  board: [
-    [null, "X", null],   // row 0
-    [null, "O", null],   // row 1
-    [null, null, null],  // row 2
-  ],
-
-  status:        "waiting" | "playing" | "finished",
-  currentPlayer: "X" | "O",
-  winner:        "X" | "O" | null,
-  endReason:     "win" | "draw" | "timeout" | "forfeit" | null,
-
-  moveCount:  2,                               // total moves played so far
-  queuIdx:    [{ r: 0, c: 1 }, { r: 1, c: 1 }], // visible moves on board (max 6)
-  toDisapear: -1,                              // index of next cell to vanish (-1 = none)
-  lastMove:   1700000000000,                   // timestamp of last move (ms)
-
-  players: {
-    X: { socketId: "abc123", ownerUserId: 12 }, // socketId is null when disconnected
-    O: { socketId: "def456", ownerUserId: 42 },
-  },
-
-  scores:       { X: 1, O: 0, D: 0 },         // running totals for this session
-  replayVotes:  { X: false, O: false },        // who voted for replay
-
-  playerProfiles: {
-    X: { id: 12, username: "alice", avatar: "/avatars/1.png" },
-    O: { id: 42, username: "bob",   avatar: null }, // null before player joins
-  },
-
-  movesGameHistory: [1, 4],  // flat index of each move: r*3+c
-  spectatCnt: 1,             // number of spectators in the room
-}
+client.emit("join_game", { gameId });
+client.emit("play_move", { gameId, r: 0, c: 2 });
 ```
